@@ -58,10 +58,12 @@ def price_ready(d: date | None = None, probe: str = "2330") -> bool:
 
 
 def wait_for_today_prices(max_minutes: int = 180, every_minutes: int = 5) -> bool:
-    """等 FinMind 更新今天的收盤價；等到回 True，逾時回 False。"""
+    """等 FinMind 更新今天的收盤價；等到回 True，逾時回 False。
+    個股（台積電）和加權指數（TAIEX）都要更新：兩者不一定同時上架，
+    只看個股時大盤濾鏡可能用到前一天的指數（2026-11-30 發生過）。"""
     import time
     for i in range(max_minutes // every_minutes + 1):
-        if price_ready():
+        if all(price_ready(probe=p) for p in ("2330", "TAIEX")):
             if i:
                 print(f"  → 今日收盤價已更新（等了約 {i * every_minutes} 分鐘）")
             return True

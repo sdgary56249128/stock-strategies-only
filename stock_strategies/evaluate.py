@@ -1,29 +1,44 @@
-from datetime import datetime
+from datetime import date
 from typing import Optional
 
 import pandas as pd
 
-from .config import CONFIG
 from .data import get_fundamental, get_price_history
 from .indicators import add_indicators, tech_score_at
 from .backtest import backtest
 from .volume import detect_patterns, verdict as volume_verdict
 from .loader import merge_params
+from .trading_calendar import taipei_today
 
 
-def evaluate(stock_id: str, name: str, strategy: dict | None = None) -> Optional[dict]:
+def evaluate(
+    stock_id: str, name: str, strategy: dict | None = None, *, expected_date: date | None = None,
+) -> Optional[dict]:
     """評估一檔股票。strategy 為策略 dict（含 params），不給就用預設值。"""
     params = merge_params(strategy)
 
     result = {
         "stock_id": stock_id,
         "name": name,
-        "date": datetime.now().strftime("%Y-%m-%d"),
+        "date": (expected_date or taipei_today()).isoformat(),
         "strategy_id": (strategy or {}).get("id", "default"),
         "risk_notes": [],
     }
 
     try:
+        px = get_price_history(stock_id, params["backtest_years"])
+        if expected_date is not None:
+            latest_date = pd.Timestamp(px.iloc[-1]["date"]).date() if not px.empty else None
+            if latest_date != expected_date or not float(px.iloc[-1]["close"]) > 0:
+                result["action"] = "SKIP"
+                result["data_delayed"] = True
+                result["risk_notes"].append(f"未取得 {expected_date} 收盤行情（最近一筆：{latest_date or '無資料'}）")
+                return result
+        if len(px) < 100:
+            result["action"] = "SKIP"
+            result["risk_notes"].append("價格資料不足")
+            return result
+
         fund = get_fundamental(stock_id)
         eps_vals = list(fund["eps"].values())
         roe_vals = list(fund["roe"].values())
@@ -33,12 +48,6 @@ def evaluate(stock_id: str, name: str, strategy: dict | None = None) -> Optional
             and min(eps_vals) > params["eps_threshold"]
             and min(roe_vals) > params["roe_threshold"]
         )
-
-        px = get_price_history(stock_id, params["backtest_years"])
-        if len(px) < 100:
-            result["action"] = "SKIP"
-            result["risk_notes"].append("價格資料不足")
-            return result
 
         px = add_indicators(px)
         latest = px.iloc[-1]

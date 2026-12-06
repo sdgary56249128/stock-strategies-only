@@ -30,3 +30,23 @@ def test_notifications_handle_missing_and_zero_winrate(winrate, label):
         "components": {"backtest_winrate": winrate, "backtest_samples": 0},
     }
     assert label in "\n".join(format_messages([stock]))
+
+
+def test_scheduled_evaluation_skips_stale_stock_before_scoring(monkeypatch):
+    from datetime import date
+
+    import pandas as pd
+
+    prices = pd.DataFrame({"date": ["2026-12-03"], "close": [100]})
+    monkeypatch.setattr(module, "get_price_history", lambda *_: prices)
+
+    def unexpected_fundamental_call(_):
+        pytest.fail("stale prices must be rejected before scoring")
+
+    monkeypatch.setattr(module, "get_fundamental", unexpected_fundamental_call)
+    result = module.evaluate("2330", "test", expected_date=date(2026, 12, 4))
+    assert result["date"] == "2026-12-04"
+    assert result["action"] == "SKIP"
+    assert result["data_delayed"] is True
+    assert "2026-12-03" in result["risk_notes"][0]
+    assert "收盤行情尚未更新" in format_messages([result])[0]

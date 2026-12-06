@@ -33,7 +33,7 @@ def _md(s: str) -> str:
 
 
 def build_report(signals: list[dict], watchlist: list[dict], perf: list[dict], today,
-                 atr: dict | None = None) -> str | None:
+                 atr: dict | None = None, *, paired: dict | None = None) -> str | None:
     monday = today - timedelta(days=today.weekday())
     week = [s for s in signals if monday.isoformat() <= str(s.get("date", "")) <= today.isoformat()]
     if not week:
@@ -93,6 +93,13 @@ def build_report(signals: list[dict], watchlist: list[dict], perf: list[dict], t
             lines.append(f"持有中平均 {atr['avg_open']:+.2f}%")
         if atr.get("avg_closed") is not None:
             lines.append(f"已出場：勝率 {atr['winrate']}%，平均 {atr['avg_closed']:+.2f}%（已扣成本）")
+    if paired and paired["count"]:
+        lines.append("")
+        lines.append(f"*出場比較*（兩種規則皆已出場 {paired['count']} 筆，已扣成本）")
+        for label, key in (("固定停利停損", "fixed"), ("ATR×3", "atr")):
+            s = paired[key]
+            lines.append(f"{label}：平均 {s['avg_return']:+.2f}%｜平均 {s['avg_days']:g} 天｜"
+                         f"最深單筆回撤 {s['worst_trade_drawdown']:.2f}%")
     lines.append("")
     lines.append("_僅供參考，投資決策請自行判斷_")
     return "\n".join(lines)
@@ -100,12 +107,15 @@ def build_report(signals: list[dict], watchlist: list[dict], perf: list[dict], t
 
 def main():
     signals = get_gsheet().worksheet("Signals").get_all_records()
+    atr = paired = None
     try:
-        from stock_strategies.performance_atr import read_atr_performance, stats
-        atr = stats(read_atr_performance())
+        from stock_strategies.performance_atr import paired_stats, read_atr_performance, stats
+        records = read_atr_performance()
+        atr = stats(records)
+        paired = paired_stats(records)
     except Exception:
-        atr = None
-    report = build_report(signals, read_watchlist(), read_watch_performance(), taipei_today(), atr)
+        pass
+    report = build_report(signals, read_watchlist(), read_watch_performance(), taipei_today(), atr, paired=paired)
     if report is None:
         print("本週沒有選股紀錄，不發週報")
         return

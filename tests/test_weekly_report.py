@@ -31,3 +31,16 @@ def test_report_counts_and_repeats():
     assert "半導體 2" in text
     assert "T+5：2 筆，上漲比例 50%" in text
     assert "觸及停利 1 次｜觸及停損 1 次" in text
+
+
+def test_report_shows_common_sample_exit_comparison():
+    signals = [_sig("2026-11-02", "2330", "BUY", 75)]
+    paired = {
+        "count": 2,
+        "fixed": {"avg_return": 1.23, "avg_days": 10, "worst_trade_drawdown": -8.5},
+        "atr": {"avg_return": 2.34, "avg_days": 25, "worst_trade_drawdown": -15.2},
+    }
+    report = build_report(signals, WL, [], date(2026, 11, 6), paired=paired)
+    assert "兩種規則皆已出場 2 筆" in report
+    assert "固定停利停損：平均 +1.23%｜平均 10 天｜最深單筆回撤 -8.50%" in report
+    assert "ATR×3：平均 +2.34%｜平均 25 天｜最深單筆回撤 -15.20%" in report

@@ -42,7 +42,7 @@ def is_trading_day(d: date | None = None) -> bool | None:
 
 
 def price_ready(d: date | None = None, probe: str = "2330") -> bool:
-    """FinMind 是否已經有 d 這天的收盤價（用台積電當探針）。"""
+    """FinMind 是否已經有探針在 d 當日的行情。"""
     d = d or taipei_today()
     try:
         r = requests.get(
@@ -57,19 +57,22 @@ def price_ready(d: date | None = None, probe: str = "2330") -> bool:
         return False
 
 
-def wait_for_today_prices(max_minutes: int = 180, every_minutes: int = 5) -> bool:
+def wait_for_today_prices(max_minutes: int = 180, every_minutes: int = 5, *, expected_date: date | None = None) -> bool:
     """等 FinMind 更新今天的收盤價；等到回 True，逾時回 False。
     個股（台積電）和加權指數（TAIEX）都要更新：兩者不一定同時上架，
     只看個股時大盤濾鏡可能用到前一天的指數（2026-11-30 發生過）。"""
     import time
-    for i in range(max_minutes // every_minutes + 1):
-        if all(price_ready(probe=p) for p in ("2330", "TAIEX")):
+    expected_date = expected_date or taipei_today()
+    retries = max_minutes // every_minutes
+    for i in range(retries + 1):
+        if all(price_ready(expected_date, probe=p) for p in ("2330", "TAIEX")):
             if i:
                 print(f"  → 今日收盤價已更新（等了約 {i * every_minutes} 分鐘）")
             return True
         if i == 0:
             print(f"  → FinMind 還沒有今日收盤價，每 {every_minutes} 分鐘檢查一次，最多等 {max_minutes} 分鐘")
-        time.sleep(every_minutes * 60)
+        if i < retries:
+            time.sleep(every_minutes * 60)
     return False
 
 

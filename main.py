@@ -36,6 +36,7 @@ from stock_strategies.night_session import (
     night_filter_note,
 )
 from stock_strategies.performance import update_performance, summary as perf_summary
+from stock_strategies.trading_calendar import should_skip, taipei_today
 
 
 REQUIRED_ENV = [
@@ -54,7 +55,6 @@ def main():
         sys.exit(1)
 
     # fork 自訂：休市日不跑（盤前快報已經發過休市通知）
-    from stock_strategies.trading_calendar import should_skip
     if should_skip():
         print("📅 今天台股休市，不執行選股")
         return
@@ -63,10 +63,11 @@ def main():
     # 改成每次都增量抓當天資料，並等 FinMind 更新今日收盤價（mac/run.zsh 設 WAIT_FOR_DATA=1）
     from stock_strategies.config import CACHE_FRESH_DAYS
     CACHE_FRESH_DAYS["daily"] = 0
+    expected_date = taipei_today()
     if os.environ.get("WAIT_FOR_DATA") == "1":
         from stock_strategies.trading_calendar import wait_for_today_prices
-        if not wait_for_today_prices():
-            print("⚠️ 等不到今日收盤價，用現有資料執行", file=sys.stderr)
+        if not wait_for_today_prices(expected_date=expected_date):
+            print("⚠️ 收盤資料探測逾時，掃描時逐筆驗證行情日期", file=sys.stderr)
 
     # 1. 讀取 watchlist
     print(f"[{datetime.now()}] 讀取 watchlist...")
@@ -75,7 +76,7 @@ def main():
 
     # 2. 取得大盤狀態（濾鏡）
     print("取得大盤狀態...")
-    market = get_market_state()
+    market = get_market_state(expected_date=expected_date)
     print(f"  → {market['note']}")
 
     # 2b. 取得昨晚夜盤（情緒風控濾鏡）
@@ -90,15 +91,17 @@ def main():
         sid = str(row["stock_id"])
         name = row.get("name", "")
         print(f"[{i}/{len(watchlist)}] {sid} {name}")
-        r = evaluate(sid, name)
+        r = evaluate(sid, name, expected_date=expected_date)
         if r:
             results.append(r)
+            if r.get("data_delayed"):
+                print(f"  → {r['risk_notes'][0]}")
         time.sleep(0.6)
 
     # 4. 套用大盤濾鏡：跌破月線時 BUY 一律降為 WATCH
     downgraded = apply_market_filter(results, market)
     if downgraded:
-        print(f"⚠️ 大盤跌破月線，{downgraded} 檔 BUY 已自動降為 WATCH")
+        print(f"⚠️ 大盤濾鏡將 {downgraded} 檔 BUY 降為 WATCH")
 
     # 4b. 套用夜盤情緒濾鏡：昨晚夜盤大跌時 BUY 進一步降為 WATCH
     night_downgraded = apply_night_filter(results, night)

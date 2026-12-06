@@ -5,19 +5,31 @@
 被連續洗損。
 """
 
+from datetime import date
+
+import pandas as pd
+
 from .datasources import get_index_history
 
 
-def get_market_state(ma_period: int = 20) -> dict:
+def get_market_state(ma_period: int = 20, *, expected_date: date | None = None) -> dict:
     """回傳大盤狀態 dict（可指定均線天數，預設 20=月線）"""
+    missing = {"bullish": True, "close": None, "ma20": None}
+    if expected_date is not None:
+        reason = f"缺少可用的 {expected_date} 加權指數收盤資料，自動降為 WATCH"
+        missing.update(bullish=False, downgrade_reason=reason, note=f"⚠️ {reason}")
     try:
         df = get_index_history("TAIEX")
         if len(df) < ma_period + 1:
-            return {"bullish": True, "close": None, "ma20": None,
-                    "note": "⚠️ 大盤資料不足，暫不套用濾鏡"}
+            return {**missing, "note": missing.get("note", "⚠️ 大盤資料不足，暫不套用濾鏡")}
         df = df.copy()
         df["ma20"] = df["close"].rolling(ma_period).mean()
         latest = df.iloc[-1]
+        if expected_date is not None and (
+            pd.Timestamp(latest["date"]).date() != expected_date
+            or pd.isna(latest["close"]) or pd.isna(latest["ma20"])
+        ):
+            return missing
         close = float(latest["close"]); ma20 = float(latest["ma20"])
         bullish = close > ma20
         pct = (close / ma20 - 1) * 100
@@ -27,8 +39,7 @@ def get_market_state(ma_period: int = 20) -> dict:
             note = f"🔴 加權 {close:.0f} 跌破 {ma_period} 日線 ({pct:+.1f}%)，BUY 全數降為 WATCH"
         return {"bullish": bullish, "close": close, "ma20": ma20, "note": note}
     except Exception as e:
-        return {"bullish": True, "close": None, "ma20": None,
-                "note": f"⚠️ 大盤狀態取得失敗（{str(e)[:60]}），暫不套用濾鏡"}
+        return {**missing, "note": missing.get("note", f"⚠️ 大盤狀態取得失敗（{str(e)[:60]}），暫不套用濾鏡")}
 
 
 def apply_market_filter(results: list[dict], market: dict) -> int:
@@ -39,6 +50,6 @@ def apply_market_filter(results: list[dict], market: dict) -> int:
     for r in results:
         if r.get("action") == "BUY":
             r["action"] = "WATCH"
-            r.setdefault("risk_notes", []).append("大盤跌破月線，自動降為 WATCH")
+            r.setdefault("risk_notes", []).append(market.get("downgrade_reason", "大盤跌破月線，自動降為 WATCH"))
             downgraded += 1
     return downgraded

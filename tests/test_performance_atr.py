@@ -28,3 +28,58 @@ def test_not_entered_yet():
 def test_stats():
     s = stats([{"status": "已出場", "ret_pct": 5}, {"status": "已出場", "ret_pct": -3}, {"status": "持有中", "ret_pct": 2}])
     assert s == {"total": 3, "open": 1, "closed": 2, "winrate": 50, "avg_closed": 1.0, "avg_open": 2.0}
+
+
+def test_paired_exit_comparison_uses_same_entry_and_cost():
+    from stock_strategies.performance_atr import paired_stats
+
+    closes = [100.0] * 30 + [110, 120, 130, 140, 150, 100, 99, 98]
+    px = _px(closes)
+    signal = px["date"].iloc[29]
+    closed = track(px, signal)
+    pending = track(px.iloc[:35], signal)
+
+    assert closed["entry_open"] == 110
+    assert closed["fixed_exit_price"] == 121
+    assert closed["fixed_days"] == 2
+    assert closed["fixed_ret_pct"] == round((121 / 110 - 1 - 0.00585) * 100, 2)
+    assert closed["ret_pct"] == round((99 / 110 - 1 - 0.00585) * 100, 2)
+    assert closed["atr_drawdown_pct"] == -34
+    assert closed["fixed_drawdown_pct"] == 0
+    comparison = paired_stats([closed, pending, {"status": "已出場", "ret_pct": 2}])
+    assert comparison == {
+        "count": 1,
+        "fixed": {"avg_return": closed["fixed_ret_pct"], "avg_days": 2, "worst_trade_drawdown": 0},
+        "atr": {"avg_return": closed["ret_pct"], "avg_days": 7, "worst_trade_drawdown": -34},
+    }
+
+
+def test_update_extends_existing_sheet_and_deduplicates_signals(monkeypatch):
+    from unittest.mock import Mock
+
+    from stock_strategies import data, performance_atr
+
+    px = _px([100.0] * 30 + [110, 120, 130, 140, 150, 100, 99, 98])
+    existing_sheet = Mock(row_count=1000, col_count=14)
+    existing_sheet.col_values.return_value = ["signal_date", "old", "obsolete"]
+    signals_sheet = Mock()
+    buy = {"date": px["date"].iloc[29], "stock_id": "0050", "action": "BUY", "name": "台灣50"}
+    signals_sheet.get_all_records.return_value = [buy, buy, dict(buy, action="WATCH")]
+    spreadsheet = Mock()
+    spreadsheet.worksheet.side_effect = {"Signals": signals_sheet, "ATRPerformance": existing_sheet}.__getitem__
+    prices = Mock(return_value=px)
+    monkeypatch.setattr(data, "get_price_history", prices)
+    monkeypatch.setattr(performance_atr, "get_gsheet", lambda: spreadsheet)
+
+    result = performance_atr.update_atr_performance()
+
+    assert result["total"] == result["closed"] == 1
+    signals_sheet.get_all_records.assert_called_once_with(numericise_ignore=["all"])
+    assert prices.call_count == 1
+    assert prices.call_args.args[0] == "0050"
+    existing_sheet.resize.assert_called_once_with(rows=1000, cols=len(performance_atr.HEADERS))
+    existing_sheet.clear.assert_not_called()
+    header, tracked, cleared = existing_sheet.update.call_args.kwargs["values"]
+    assert tracked[header.index("stock_id")] == "0050"
+    assert tracked[header.index("fixed_exit_price")] == 121
+    assert not any(cleared)

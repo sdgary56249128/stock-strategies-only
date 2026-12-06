@@ -56,3 +56,18 @@ def test_dedupe_daily_keeps_latest_row():
     out = _dedupe_daily("TaiwanStockPrice", df)
     assert out["Trading_Volume"].tolist() == [120, 90]
     assert len(_dedupe_daily("TaiwanStockInstitutionalInvestorsBuySell", df)) == 3
+
+
+def test_wait_for_today_prices_times_out_without_an_extra_sleep(monkeypatch):
+    from unittest.mock import Mock
+
+    expected = date(2026, 12, 4)
+    probe = Mock(side_effect=lambda _, probe: probe == "2330")
+    sleep = Mock()
+    monkeypatch.setattr(tc, "price_ready", probe)
+    monkeypatch.setattr("time.sleep", sleep)
+
+    assert tc.wait_for_today_prices(5, expected_date=expected) is False
+    assert [c.args for c in probe.call_args_list] == [(expected,)] * 4
+    assert [c.kwargs["probe"] for c in probe.call_args_list] == ["2330", "TAIEX"] * 2
+    sleep.assert_called_once_with(300)

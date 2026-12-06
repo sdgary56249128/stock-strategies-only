@@ -160,6 +160,9 @@ def format_messages(
     msg1 = []
     msg1.append(f"📊 *V3.0 每日選股報告* {today}")
     msg1.append(f"掃描 {total} 檔 | BUY {len(buys)} | WATCH {len(watches)} | SKIP {len(skips)}")
+    delayed = [str(s["stock_id"]) for s in skips if s.get("data_delayed")]
+    if delayed:
+        msg1.append(f"⚠️ 收盤行情尚未更新，已略過 {len(delayed)} 檔（{', '.join(delayed[:10])}）")
     msg1.append("")
 
     if market and market.get("note"):

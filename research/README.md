@@ -7,6 +7,26 @@
 - 回測程式放 `research/`，結果寫回該策略檔的「回測結果」
 - 狀態：`待回測` → `回測中` → `有效`／`無效`／`參考` → `已採用`
 
+## 離線投組回測
+
+從 repo 根目錄執行。已安裝的 Python 環境可直接使用，回測只讀取本機 Parquet 與 CSV。初次安裝依賴或取得尚未保存的行情才需要連線。
+
+```sh
+.venv/bin/python -m research.backtest_portfolio --split 2022-01-01
+```
+
+預設行情位置是 `research/data/TaiwanStockPrice/`，包含 `TAIEX.parquet` 和股票代號命名的檔案。可用 `--prices` 選擇封存的資料版本。把 Parquet 目錄與 Signals 匯出一起封存，即可重跑同一個期間。日常排程累積的行情可用 `--cache .cache/finmind` 疊加，同日有兩筆則取快取列。個股快取終止日期可能不同。比較長期策略時，建議將 `--end` 固定在股票池資料覆蓋齊全的日期。
+
+正式訊號可從 Google Sheet 將 Signals 分頁匯出成 CSV。回測使用 `date`、`stock_id`、`action`、`signal_score`，以次一市場交易日開盤買入。可用 Watchlist 匯出的 `stock_id`、`category` 啟用族群上限。Signals 的 `samples` 欄可另外驗證樣本門檻。下例同時比較最低 8 筆樣本的固定出場方案。
+
+```sh
+.venv/bin/python -m research.backtest_portfolio \
+  --signals /path/to/Signals.csv --categories /path/to/Watchlist.csv \
+  --cache .cache/finmind --min-samples 8
+```
+
+可用 `--start`、`--end` 和 `--split` 指定日期，並用 `--position-size`、`--max-positions`、`--max-exposure`、`--max-per-category` 調整投組限制。省略 Signals 時用技術分及大盤濾鏡重建近似訊號。紙上成交、費用、淨值計算及實驗結果見 [資金控管研究](strategies/position-sizing.md#離線回測結果)。
+
 ## 策略總表
 
 | ID | 名稱 | 來源 | 類型 | 狀態 | 結論 |
@@ -25,6 +45,6 @@
 | [ma-squeeze-breakout](strategies/ma-squeeze-breakout.md) | 均線糾結後突破 | 台股常見 | 型態 | 待回測 | — |
 | [seasonality](strategies/seasonality.md) | 季節性（作帳、元月、除息） | 日曆效應 | 時間 | 待回測 | — |
 | [market-timing-plus](strategies/market-timing-plus.md) | 大盤擇時加強版 | 現行濾鏡延伸 | 濾鏡 | 待回測 | — |
-| [position-sizing](strategies/position-sizing.md) | 資金控管 | 風險管理 | 風險管理 | 待回測 | — |
+| [position-sizing](strategies/position-sizing.md) | 資金控管 | 風險管理 | 風險管理 | 參考 | 已有離線投組初測，待用正式 BUY 驗證 |
 | [market-prediction-v1](strategies/market-prediction-v1.md) | 大盤方向預測模型 v1 | 使用者提議 | 機器學習 | 無效 | 跳空可預測（AUC 0.85）但無法交易；盤中與 5 日無優勢 |
 | [index-trend-futures](strategies/index-trend-futures.md) | 大盤趨勢跟隨（微台指） | 使用者提議 | 大盤擇時 | 有效（初步） | 站上季線做多：26 年回撤 -66%→-23%，年化 5.8%→9.3% |

@@ -111,9 +111,12 @@ def main():
     # fork 自訂：籌碼資訊（只顯示、不影響分數）——BUY/WATCH 才抓法人；14:30 通常只有前一日資料
     #   外資台指期口數放在 08:00 盤前快報（期交所 15:00 後才公布）
     from stock_strategies.chips_view import stock_chips
+    from stock_strategies.revenue_view import revenue_high
     for r in results:
         if r.get("action") in ("BUY", "WATCH"):
             r["chips"] = stock_chips(str(r["stock_id"]))
+            # fork 自訂：月營收創 12 個月新高標記（只顯示、研究追蹤中）
+            r["revenue"] = revenue_high(str(r["stock_id"]))
 
     order = {"BUY": 0, "WATCH": 1, "SKIP": 2, "ERROR": 3}
     results.sort(key=lambda x: (order.get(x.get("action"), 4), -x.get("signal_score", 0)))
@@ -159,6 +162,11 @@ def main():
         from stock_strategies.performance_atr import update_atr_performance
         a = update_atr_performance()
         print(f"  → ATR×3 追蹤：持有中 {a['open']} 筆，已出場 {a['closed']} 筆")
+        c, rv = a["cap"], a["rev"]
+        print(f"  → ATR×3＋上限 -10%：持有中 {c['open']} 筆，已出場 {c['closed']} 筆"
+              + (f"，已出場平均 {c['avg_closed']:+.2f}%" if c["avg_closed"] is not None else ""))
+        print(f"  → 營收創高 BUY {rv['high']['count']} 筆（平均 {rv['high']['avg']}%）｜"
+              f"其他 {rv['other']['count']} 筆（平均 {rv['other']['avg']}%）")
     except Exception as e:
         print(f"⚠️ ATR 追蹤失敗: {e}", file=sys.stderr)
 

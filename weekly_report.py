@@ -93,6 +93,14 @@ def build_report(signals: list[dict], watchlist: list[dict], perf: list[dict], t
             lines.append(f"持有中平均 {atr['avg_open']:+.2f}%")
         if atr.get("avg_closed") is not None:
             lines.append(f"已出場：勝率 {atr['winrate']}%，平均 {atr['avg_closed']:+.2f}%（已扣成本）")
+        if (c := atr.get("cap")) and c.get("total"):
+            line = f"ATR×3＋上限 -10%：持有中 {c['open']}｜已出場 {c['closed']}"
+            if c.get("avg_closed") is not None:
+                line += f"，勝率 {c['winrate']}%，平均 {c['avg_closed']:+.2f}%"
+            lines.append(line)
+        if (rv := atr.get("rev")) and (rv["high"]["count"] or rv["other"]["count"]):
+            fmt = lambda g: f"{g['count']} 筆" + (f" 平均 {g['avg']:+.2f}%" if g["avg"] is not None else "")
+            lines.append(f"📈 營收創高 BUY {fmt(rv['high'])}｜其他 BUY {fmt(rv['other'])}（ATR×3＋上限，含持有中）")
     if paired and paired["count"]:
         lines.append("")
         lines.append(f"*出場比較*（兩種規則皆已出場 {paired['count']} 筆，已扣成本）")
@@ -109,9 +117,9 @@ def main():
     signals = get_gsheet().worksheet("Signals").get_all_records()
     atr = paired = None
     try:
-        from stock_strategies.performance_atr import paired_stats, read_atr_performance, stats
+        from stock_strategies.performance_atr import paired_stats, read_atr_performance, revenue_split, stats
         records = read_atr_performance()
-        atr = stats(records)
+        atr = {**stats(records), "cap": stats(records, "cap_"), "rev": revenue_split(records)}
         paired = paired_stats(records)
     except Exception:
         pass

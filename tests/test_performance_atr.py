@@ -83,3 +83,18 @@ def test_update_extends_existing_sheet_and_deduplicates_signals(monkeypatch):
     assert tracked[header.index("stock_id")] == "0050"
     assert tracked[header.index("fixed_exit_price")] == 121
     assert not any(cleared)
+
+
+def test_cap_exit_limits_loss():
+    # 進場 110 後跳空跌到 95：上限 -10%（99）當天就以開盤 95 出場；ATR×3 要等隔天開盤（94）
+    closes = [100.0] * 30 + [110, 112, 95, 94]
+    t = track(_px(closes), _px(closes)["date"].iloc[29])
+    assert t["cap_status"] == "已出場" and t["cap_exit_price"] == 95.0 and t["cap_days"] == 3
+    assert t["status"] == "已出場" and t["exit_price"] == 94.0 and t["days"] == 4
+
+
+def test_revenue_split():
+    from stock_strategies.performance_atr import revenue_split
+    r = revenue_split([{"rev_high": "是", "cap_ret_pct": 4}, {"rev_high": "否", "cap_ret_pct": -2},
+                       {"rev_high": "是", "cap_ret_pct": 2}, {"rev_high": "", "cap_ret_pct": 9}])
+    assert r == {"high": {"count": 2, "avg": 3.0}, "other": {"count": 1, "avg": -2.0}}

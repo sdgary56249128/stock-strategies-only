@@ -10,6 +10,7 @@ uv run python research/backtest_exits.py
   A 現行：+10% 停利／-8% 停損，最多 20 天
   B ATR×3 移動停損   C ATR×2 移動停損
   D 跌破 20MA 連 3 天（XQ 版，無停損）   E D＋固定停損 -10%
+  F ATR×3＋停損上限 -8%   G ATR×3＋停損上限 -10%   H ATR×3＋停損上限 -12%（2026-12-10 加：這次急跌 ATR 停損被撐太寬）
 成本：手續費 0.1425%×2＋交易稅 0.3% = 0.585%（一買一賣）
 資料：FinMind 未還原股價；單日漲跌超過 ±11%（漲跌停外，多為除權息/減資）的交易剔除
 """
@@ -23,7 +24,6 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
 
-from stock_strategies.indicators import add_indicators, tech_score_at  # noqa: E402
 
 DATA = ROOT / "data"
 COST = 0.00585
@@ -35,6 +35,7 @@ STRESS = {
     "2022 升息空頭": ("2022-01-01", "2022-10-31"),
     "2024/07-08 AI 修正": ("2024-07-12", "2024-08-09"),
     "2025/04 關稅衝擊": ("2025-03-26", "2025-04-30"),
+    "2026/10-11 這次急跌": ("2026-10-06", "2026-11-24"),
 }
 
 
@@ -71,11 +72,14 @@ def exit_fixed(df, i0, entry, target=0.10, stop=0.08, hold=20):
     return j, df.at[j, "close"]
 
 
-def exit_atr(df, i0, entry, mult):
+def exit_atr(df, i0, entry, mult, hard_stop=None):
+    """ATR 移動停損（收盤判斷、隔天開盤出場）；hard_stop＝固定停損上限，盤中觸價就出場"""
     atr0 = df.at[i0 - 1, "atr"]
     stop = entry - mult * atr0
     peak = entry
     for j in range(i0, min(i0 + MAX_HOLD, len(df) - 1)):
+        if hard_stop and df.at[j, "low"] <= entry * (1 - hard_stop):
+            return j, min(df.at[j, "open"], entry * (1 - hard_stop))
         c = df.at[j, "close"]
         if c < stop:
             return j + 1, df.at[j + 1, "open"]
@@ -103,18 +107,21 @@ RULES = {
     "C ATR×2 移動停損": lambda df, i, e: exit_atr(df, i, e, 2),
     "D 跌破20MA連3天": lambda df, i, e: exit_ma20(df, i, e),
     "E D＋停損-10%": lambda df, i, e: exit_ma20(df, i, e, 0.10),
+    "F ATR×3＋上限-8%": lambda df, i, e: exit_atr(df, i, e, 3, 0.08),
+    "G ATR×3＋上限-10%": lambda df, i, e: exit_atr(df, i, e, 3, 0.10),
+    "H ATR×3＋上限-12%": lambda df, i, e: exit_atr(df, i, e, 3, 0.12),
 }
 
 
 def run_stock(sid: str, mkt: pd.Series) -> list[dict]:
-    df = load_price(sid)
-    if len(df) < 120:
+    from tech_scores import scored  # 技術分快取（tech_scores.py 也 import 本檔，放函式內避免循環）
+    df = scored(sid)
+    if df.empty:
         return []
-    df = add_indicators(df)
     jump = (df["close"] / df["close"].shift() - 1).abs() > 0.11
     sig = np.zeros(len(df), dtype=bool)
     for i in range(60, len(df) - 2):
-        if mkt.get(df.at[i, "date"], False) and tech_score_at(df.iloc[i])["score"] >= 60:
+        if mkt.get(df.at[i, "date"], False) and df.at[i, "score"] >= 60:
             sig[i] = True
     trades = []
     for rule, fn in RULES.items():

@@ -3,6 +3,7 @@
 #   zsh mac/run.zsh premarket   # 08:00 夜盤盤前快報
 #   zsh mac/run.zsh daily       # 14:30 收盤選股
 #   zsh mac/run.zsh chips       # 16:30 盤後籌碼
+#   zsh mac/run.zsh tdcc        # 週六、日 12:00 集保大戶週報（同一週只發一次）
 # 失敗時推 Telegram；紀錄在 ~/Library/Logs/stock-<job>.log
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
@@ -12,7 +13,8 @@ case $JOB in
   premarket) SCRIPT=premarket.py; NAME="夜盤盤前快報" ;;
   daily)     SCRIPT=main.py;      NAME="收盤選股"; export WAIT_FOR_DATA=1 ;;
   chips)     SCRIPT=chips_report.py; NAME="盤後籌碼" ;;
-  *) echo "用法: zsh mac/run.zsh premarket|daily|chips"; exit 2 ;;
+  tdcc)      SCRIPT=tdcc_report.py;  NAME="集保大戶週報" ;;
+  *) echo "用法: zsh mac/run.zsh premarket|daily|chips|tdcc"; exit 2 ;;
 esac
 LOG=~/Library/Logs/stock-$JOB.log
 cd "$REPO" || exit 1

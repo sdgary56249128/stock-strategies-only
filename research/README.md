@@ -37,7 +37,7 @@
 | [revenue-momentum](strategies/revenue-momentum.md) | 月營收動能 | 台股常見 | 基本面動能 | 有效（初步） | BUY 裡營收創 12 月新高的，兩段期間報酬約 2 倍；建議先只顯示 |
 | [trust-buying-streak](strategies/trust-buying-streak.md) | 投信連續買超 | 台股常見 | 籌碼 | 無效 | 2021 年後效果消失 |
 | [dealer-buying](strategies/dealer-buying.md) | 自營商買超、三大法人同買 | 使用者提議 | 籌碼 | 無效／參考 | 自營商買超近年是反指標；三大法人連 3 天同買方向好但樣本少 |
-| [big-holder](strategies/big-holder.md) | 大戶動向（券商分點、集保大戶） | 使用者提議 | 籌碼 | 缺資料 | 分點與集保歷史需 FinMind 付費；集保最新一週可免費累積 |
+| [big-holder](strategies/big-holder.md) | 大戶動向（券商分點、集保大戶） | 使用者提議 | 籌碼 | 累積資料中 | 2026-12-11 起每週存集保大戶持股，約 2027-06 回測；分點需付費 |
 | [relative-strength](strategies/relative-strength.md) | 相對強度排名 | 動能效果 | 動能 | 待回測 | — |
 | [high-52w-breakout](strategies/high-52w-breakout.md) | 52 週新高突破 | George & Hwang | 順勢／突破 | 待回測 | — |
 | [pullback-rsi](strategies/pullback-rsi.md) | 多頭拉回買進（RSI2） | Larry Connors | 均值回歸 | 待回測 | — |

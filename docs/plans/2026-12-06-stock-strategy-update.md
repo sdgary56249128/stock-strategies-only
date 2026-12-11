@@ -29,3 +29,13 @@
 - Python 測試涵蓋進場日觸價、先停利後跌至停損、同日雙觸價、開盤跳空、舊行情防護、共同樣本、既有試算表欄位擴充與週報呈現。
 - 用截至 2026-11-17 的本機歷史日線各取 750 筆做離線比對。2330 的回測勝率由 73.9% 變為 72.5%（211 個樣本），2317 由 59.6% 變為 62.1%（203 個樣本）。這是個股技術訊號樣本的毛勝率。
 - 首次正式排程後，可在本機 `~/Library/Logs/stock-daily.log` 查看資料延遲紀錄，並在 `ATRPerformance` 核對新增欄位。歷史 Signals 保留原訊號，新的出場欄位會重算既有 BUY 的模擬結果。
+
+## 2026-12-11 專案狀態
+
+- GitHub 比對顯示上游仍是 `b1110f5`，沒有待同步提交。掃描時本機 `main` 在 `0ff9106`，GitHub fork 在 `5402ceb`，本機領先 2 筆。
+- 12/10 起，BUY／WATCH 的「近 12 個月營收創高」只在通知標示。`ATRPerformance` 增加 ATR×3 搭配 −10% 固定停損的平行模擬及營收標記。這裡的 −10% 是盤中觸發門檻，跳空仍按開盤成交。固定出場與 ATR×3 的共同樣本比較仍可用。 [出場研究](../../research/strategies/atr-trailing-exit.md) · [月營收研究](../../research/strategies/revenue-momentum.md)
+- 大盤均線比較未找到穩定優於現行月線的替代規則。投信連買近年缺乏穩定優勢，自營商連買近年偏反向，三大法人連三日同買樣本仍少。上述研究條件維持觀察，現行選股仍使用原評分與風控濾鏡。 [策略研究總表](../../research/README.md)
+- 離線投組回測已納入 `main`。用 `python -m research.backtest_portfolio` 讀 Parquet，可用 `--cache .cache/finmind` 疊加既有快取。已完成近似 BUY 的比較，正式 BUY、樣本門檻與族群限制的回放仍待正式 Signals／Watchlist CSV。離線研究的固定硬停損目前是 −8%，與每日平行追蹤的 −10% 各有自己的設定。 [離線操作](../../research/README.md#離線投組回測)
+- 已確認 `com.uq.stock-tdcc` 載入 launchd，週六、日 12:00 嘗試更新，按資料日去重。掃描時 launchd 執行 0 次，已有 `data/tdcc/20261204.parquet` 作為首份快照。集保資料先累積並供週報顯示，研究計畫是約 2027/06 資料滿半年後回測。 [集保進度](../../research/strategies/big-holder.md#進度)
+- 12/11 收盤排程 15:01 完成。台積電與 TAIEX 探測約等了 30 分鐘，54 檔中有 37 檔因個股行情仍停在 12/10 而略過，當次是 0 BUY、8 WATCH。加權月線及夜盤濾鏡同日均為逆風。未來排查覆蓋率時，先看 `~/Library/Logs/stock-daily.log` 的逐檔行情日期。
+- 本機 Python 測試為 204 項通過，另有既有的 Starlette 測試用戶端棄用警告。

@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 from datetime import datetime
 
 import numpy as np
@@ -8,16 +9,31 @@ import requests
 from .config import CONFIG, TELEGRAM_API
 
 
-def send_telegram(text: str):
+def send_telegram(text: str, tries: int = 3, wait: float = 5):
+    """送 Telegram；網路斷線、429、5xx 會重試（本 fork 自訂，2026-12-18 週報曾因斷線漏發）。
+    全部失敗才丟例外；例外訊息不含網址，避免 token 進紀錄檔。"""
     url = TELEGRAM_API.format(token=os.environ["TELEGRAM_BOT_TOKEN"])
     payload = {
         "chat_id": os.environ["TELEGRAM_CHAT_ID"],
         "text": text,
         "parse_mode": "Markdown",
     }
-    r = requests.post(url, json=payload, timeout=10)
-    if not r.ok:
-        print(f"Telegram 送失敗: {r.text}", file=sys.stderr)
+    error = ""
+    for k in range(tries):
+        if k:
+            time.sleep(wait * k)
+        try:
+            r = requests.post(url, json=payload, timeout=10)
+        except requests.RequestException as e:
+            error = type(e).__name__
+            continue
+        if r.ok:
+            return
+        if r.status_code != 429 and r.status_code < 500:
+            print(f"Telegram 送失敗: {r.text}", file=sys.stderr)
+            return
+        error = f"HTTP {r.status_code}"
+    raise RuntimeError(f"Telegram 送失敗（試了 {tries} 次）：{error}")
 
 
 def _trend_emoji(chg: float) -> str:
@@ -163,6 +179,9 @@ def format_messages(
     delayed = [str(s["stock_id"]) for s in skips if s.get("data_delayed")]
     if delayed:
         msg1.append(f"⚠️ 收盤行情尚未更新，已略過 {len(delayed)} 檔（{', '.join(delayed[:10])}）")
+    filled = sum(1 for s in signals if s.get("official_fill"))
+    if filled:
+        msg1.append(f"ℹ️ {filled} 檔當天行情由證交所／櫃買中心補上")
     msg1.append("")
 
     if market and market.get("note"):

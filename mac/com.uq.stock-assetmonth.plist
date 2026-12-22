@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.uq.stock-assetmonth</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/zsh</string><string>/Users/uq/stock-strategies-only/mac/run.zsh</string><string>assetmonth</string></array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Day</key><integer>1</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>10</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>/Users/uq/Library/Logs/stock-assetmonth.log</string>
+  <key>StandardErrorPath</key><string>/Users/uq/Library/Logs/stock-assetmonth.log</string>
+</dict>
+</plist>

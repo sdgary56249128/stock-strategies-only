@@ -96,6 +96,8 @@ def main():
             results.append(r)
             if r.get("data_delayed"):
                 print(f"  → {r['risk_notes'][0]}")
+            elif r.get("official_fill"):
+                print("  → FinMind 未更新，當天行情用證交所／櫃買中心補上")
         time.sleep(0.6)
 
     # 4. 套用大盤濾鏡：跌破月線時 BUY 一律降為 WATCH

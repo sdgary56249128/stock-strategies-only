@@ -50,3 +50,4 @@
 | [position-sizing](strategies/position-sizing.md) | 資金控管 | 風險管理 | 風險管理 | 參考 | 已有離線投組初測，待用正式 BUY 驗證 |
 | [market-prediction-v1](strategies/market-prediction-v1.md) | 大盤方向預測模型 v1 | 使用者提議 | 機器學習 | 無效 | 跳空可預測（AUC 0.85）但無法交易；盤中與 5 日無優勢 |
 | [index-trend-futures](strategies/index-trend-futures.md) | 大盤趨勢跟隨（微台指） | 使用者提議 | 大盤擇時 | 有效（初步） | 站上季線做多：26 年回撤 -66%→-23%，年化 5.8%→9.3% |
+| [dca-leveraged](strategies/dca-leveraged.md) | 定期定額扣正2 | 使用者提議 | 資產配置 | 參考 | 模擬多半勝過 1 倍，但最大回撤 -53%～-90%；最多放一小部分 |

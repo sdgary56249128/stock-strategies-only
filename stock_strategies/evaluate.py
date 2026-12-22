@@ -8,6 +8,7 @@ from .indicators import add_indicators, tech_score_at
 from .backtest import backtest
 from .volume import detect_patterns, verdict as volume_verdict
 from .loader import merge_params
+from .official_close import fill_today
 from .trading_calendar import taipei_today
 
 
@@ -28,6 +29,10 @@ def evaluate(
     try:
         px = get_price_history(stock_id, params["backtest_years"])
         if expected_date is not None:
+            rows = len(px)
+            px = fill_today(px, stock_id, expected_date)      # fork 自訂：FinMind 慢時用證交所／櫃買補當天
+            if len(px) > rows:
+                result["official_fill"] = True
             latest_date = pd.Timestamp(px.iloc[-1]["date"]).date() if not px.empty else None
             if latest_date != expected_date or not float(px.iloc[-1]["close"]) > 0:
                 result["action"] = "SKIP"

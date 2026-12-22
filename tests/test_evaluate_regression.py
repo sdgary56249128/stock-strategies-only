@@ -39,6 +39,7 @@ def test_scheduled_evaluation_skips_stale_stock_before_scoring(monkeypatch):
 
     prices = pd.DataFrame({"date": ["2026-12-03"], "close": [100]})
     monkeypatch.setattr(module, "get_price_history", lambda *_: prices)
+    monkeypatch.setattr(module, "fill_today", lambda px, *_: px)      # 證交所也補不到
 
     def unexpected_fundamental_call(_):
         pytest.fail("stale prices must be rejected before scoring")
@@ -50,3 +51,14 @@ def test_scheduled_evaluation_skips_stale_stock_before_scoring(monkeypatch):
     assert result["data_delayed"] is True
     assert "2026-12-03" in result["risk_notes"][0]
     assert "收盤行情尚未更新" in format_messages([result])[0]
+
+
+def test_official_close_lets_delayed_stock_be_scored(monkeypatch):
+    import pandas as pd
+
+    full = make_price_df()
+    monkeypatch.setattr(module, "get_price_history", lambda *_: full.iloc[:-1])
+    monkeypatch.setattr(module, "fill_today", lambda *_: full)
+    monkeypatch.setattr(module, "get_fundamental", lambda _: {"eps": {}, "roe": {}})
+    result = module.evaluate("2330", "test", expected_date=pd.Timestamp(full.iloc[-1]["date"]).date())
+    assert result["official_fill"] is True and "data_delayed" not in result and "signal_score" in result

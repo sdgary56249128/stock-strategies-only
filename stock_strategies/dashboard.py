@@ -20,8 +20,9 @@ from datetime import date, datetime, timedelta, timezone
 
 import requests
 
-from . import etf_holdings, etf_info
-from .price_alert import CONFIG_FILE, DIR, STATE_FILE, fetch_closes, level_of, load
+from . import datasources, etf_holdings, etf_info, exposure, flags, ledger, market_calendar, official_close
+from .oplog import note
+from .price_alert import CALL, CALL_OLD, CONFIG_FILE, DIR, STATE_FILE, fetch_closes, level_of, load
 
 HOLDINGS_FILE = DIR / "holdings.json"
 HISTORY_FILE = DIR / "history.json"
@@ -57,35 +58,110 @@ def fetch_mis(symbols: list[str]) -> dict[str, dict]:
             for m in r.json().get("msgArray", []) if m.get("c") and m.get("d")}
 
 
+def index_rows(today: date) -> list[tuple[str, float]]:
+    """證交所加權指數每日收盤（這個月；月初不到兩天時加上個月）；日期也就是實際的交易日"""
+    def month(d):
+        r = requests.get("https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK", headers={"User-Agent": "Mozilla/5.0"}, timeout=20,
+                         params={"date": f"{d:%Y%m}01", "response": "json"})
+        r.raise_for_status()
+        out = []
+        for x in r.json().get("data") or []:
+            y, m, day = x[0].split("/")
+            out.append((f"{int(y) + 1911}-{m}-{day}", float(x[4].replace(",", ""))))
+        return out
+    rows = month(today)
+    return rows if len(rows) > 1 else month(today.replace(day=1) - timedelta(days=1)) + rows
+
+
+def trading_day_before(d: date) -> str:
+    tw, _ = market_calendar.closed_days(json.loads(market_calendar.FILE.read_text(encoding="utf-8")))
+    return market_calendar.shift(d - timedelta(days=1), tw, -1).isoformat()
+
+
+_official: dict[str, dict] = {}
+
+
+def official(day: str) -> dict[str, dict]:
+    """某一天全部股票的官方收盤；抓到才記住，抓不到下次再試"""
+    if day not in _official:
+        try:
+            twse, tpex = (f(date.fromisoformat(day)) for f in (official_close._twse, official_close._tpex))
+        except Exception as e:
+            note(f"抓不到 {day} 官方收盤", e)
+            return {}
+        if not twse or not tpex:
+            return {}
+        _official[day] = twse | tpex
+    return _official[day]
+
+
+def retry(fn, default, times: int = 3):
+    error = None
+    for _ in range(times):
+        try:
+            return fn()
+        except Exception as e:
+            error = e
+    note(f"試了 {times} 次都失敗", error)
+    return default
+
+
 def fetch_prices(symbols: list[str]) -> tuple[dict[str, list], list[str]]:
-    """{代號: [(日期, 收盤)]} 與抓不到的代號"""
+    """{代號: [(日期, 收盤)]} 與抓不到、或補不到最近一個收盤的代號
+
+    Yahoo 的台股日線常缺最近幾天：加權指數用證交所每日收盤，個股先用即時報價的昨收／收盤，再用每日收盤表補其餘缺的日子。
+    """
     def one(s):
+        error = None
         for _ in range(2):
             try:
                 rows = fetch_closes(s)
                 if rows:
                     return s, rows
-            except Exception:
-                pass
+            except Exception as e:
+                error = e
+        if error:
+            note(f"Yahoo 抓不到 {s}", error)
         return s, None
     with ThreadPoolExecutor(8) as ex:
         got = dict(ex.map(one, symbols))
     closes = {s: r for s, r in got.items() if r}
     tw = [s for s in closes if s == INDEX or s.endswith((".TW", ".TWO"))]
-    index_days = [d for d, _ in closes.get(INDEX, [])]
-    try:
-        mis = fetch_mis(tw) if tw else {}
-    except Exception:
-        mis = {}
+    if not tw:
+        return closes, [s for s in symbols if s not in closes]
     now = datetime.now(TAIPEI)
+    after = now.strftime("%H:%M") >= "13:35"
+    idx = retry(lambda: index_rows(now.date()), [])
+    if INDEX in closes and idx:
+        closes[INDEX] = sorted({**dict(closes[INDEX]), **dict(idx)}.items())
+    mis = retry(lambda: fetch_mis(tw), {})
+    days, done = [d for d, _ in idx], set()
     for s in tw:
         m = mis.get("t00" if s == INDEX else s.split(".")[0])
         if not m or not m["prev"]:
             continue
-        prev_day = max((d for d in index_days if d < m["day"]), default="")
-        closed = m["day"] < now.strftime("%Y-%m-%d") or now.strftime("%H:%M") >= "13:35"
+        prev_day = max((d for d in days if d < m["day"]), default="") or trading_day_before(date.fromisoformat(m["day"]))
+        # 除權息日的「昨收」是參考價，不是真的收盤；跟 Yahoo 不同或 Yahoo 缺這天時，以官方收盤為準
+        have = dict(closes[s]).get(prev_day)
+        if s != INDEX and (have is None or abs(m["prev"] / have - 1) > 0.001) and (q := official(prev_day).get(s.split(".")[0])):
+            m["prev"] = q["close"]
+        closed = m["day"] < now.strftime("%Y-%m-%d") or after
         closes[s] = patch_tw(closes[s], m["day"], m["prev"], m["last"], closed, prev_day)
-    return closes, [s for s in symbols if s not in closes]
+        done.add(s)
+    # 最近一個收盤日：即時報價抓不到時照行事曆推算
+    latest = max([*days, *(closes[s][-1][0] for s in done)], default="") if done else (
+        trading_day_before(now.date() + timedelta(days=1 if after else 0)))
+    stale = []
+    for s in tw:
+        have = dict(closes[s])
+        if s != INDEX:
+            for d in sorted({*days, latest}):
+                if d not in have and d > closes[s][0][0] and (q := official(d).get(s.split(".")[0])):
+                    have[d] = q["close"]
+            closes[s] = sorted(have.items())
+        if s not in done and closes[s][-1][0] < latest:
+            stale.append(s)
+    return closes, [s for s in symbols if s not in closes or s in stale]
 
 
 # ---------- 計算 ----------
@@ -147,6 +223,15 @@ def rules_view(config: dict, closes: dict) -> list[dict]:
                     "ma": {"ma20": "月線", "ma60": "季線"}.get(r["level"], ""),
                     "hit": price < lv if r["op"] == "below" else price >= lv, "gap": lv / price - 1})
     return sorted(out, key=lambda x: (not x["hit"], abs(x["gap"])))
+
+
+def alert_gaps(holdings: dict, config: dict) -> dict:
+    """個股持有但沒設提醒價、已賣光但提醒還在；ETF 是長期扣款或看大盤，不檢查"""
+    held = {p["symbol"]: p["name"] for p in holdings["positions"]}
+    ruled = {r["symbol"]: r["name"] for r in config.get("rules", [])}
+    return {"no_rule": list(dict.fromkeys(p["name"] for p in holdings["positions"]
+                                          if p["symbol"] not in ruled and kind(p).endswith("個股"))),
+            "stale": [n for s, n in ruled.items() if s not in held and not s.startswith("^")]}
 
 
 def _on(year: int, month: int, day: int) -> date | None:
@@ -215,6 +300,18 @@ def etf_view(mine: set[str]) -> list[dict]:
     return out
 
 
+def margin_view(m: dict | None, closes: dict) -> dict | None:
+    """維持率、離追繳線還能跌多少、擔保股票一起跌時的維持率"""
+    if not m:
+        return None
+    out = {"ratio": None, "warn": m["warn"], "call": CALL, "call_old": CALL_OLD}
+    if all(closes.get(s) for s in m["collateral"]):
+        ratio = sum(closes[s][-1][1] * n for s, n in m["collateral"].items()) / m["loan"] * 100
+        out |= {"ratio": ratio, "room": [[line, max(0.0, 1 - line / ratio)] for line in (CALL_OLD, CALL)],
+                "stress": [[drop, ratio * (1 - drop)] for drop in (.1, .2, .3, .4, .5)]}
+    return out
+
+
 def build(holdings: dict, config: dict, state: dict, closes: dict, missing: list[str], today: date) -> dict:
     if FX not in closes:
         raise RuntimeError("抓不到美元匯率")
@@ -224,9 +321,6 @@ def build(holdings: dict, config: dict, state: dict, closes: dict, missing: list
     total = lambda k, rows=ok: sum(p[k] for p in rows)
     tw, us = [p for p in ok if p["currency"] == "TWD"], [p for p in ok if p["currency"] == "USD"]
     loan = sum(p.get("loan", 0) for p in pos)
-    m, ratio = config.get("margin"), None
-    if m and all(closes.get(s) for s in m["collateral"]):
-        ratio = sum(closes[s][-1][1] * n for s, n in m["collateral"].items()) / m["loan"] * 100
     groups = {}
     for p in ok:
         groups[p["kind"]] = groups.get(p["kind"], 0) + p["value"]
@@ -238,10 +332,10 @@ def build(holdings: dict, config: dict, state: dict, closes: dict, missing: list
         "day": total("day_value"), "day_tw": total("day_value", tw), "day_us": total("day_value", us),
         "tw": {"value": total("value", tw), "pnl": total("pnl", tw), "cost": total("cost_value", tw)},
         "us": {"value": total("value", us), "pnl": total("pnl", us), "cost": total("cost_value", us)},
-        "margin": {"ratio": ratio, "warn": m["warn"]} if m else None,
+        "margin": margin_view(config.get("margin"), closes),
         "index": {"price": index[-1][1], "day_pct": index[-1][1] / index[-2][1] - 1} if index and len(index) > 1 else None,
         "positions": pos, "groups": sorted(({"name": k, "value": v} for k, v in groups.items()), key=lambda g: -g["value"]),
-        "rules": rules_view(config, closes), "upcoming": upcoming(holdings, config, state, today),
+        "rules": rules_view(config, closes), "gaps": alert_gaps(holdings, config), "upcoming": upcoming(holdings, config, state, today),
         "movers": movers(holdings, closes, fx, *(max((d for d, _ in rows[:-1]), default="") for rows in (
             closes.get(INDEX, []), next((closes[p["symbol"]] for p in us), [])))) if not missing else [],
         "backcast": backcast(holdings, closes), "etf": etf_view({p["code"] for p in pos}),
@@ -280,5 +374,21 @@ def collect() -> dict:
     _, _, data = gather()
     data["history"] = record(data)
     data["etf"] = etf_info.add_info(data["etf"], data["positions"], datetime.now(TAIPEI).date())
+    try:
+        names = {**etf_holdings.FUNDS, "2330": "台積電", **{p["code"]: p["name"] for p in data["positions"]}}
+        data["days"] = market_calendar.collect(datetime.now(TAIPEI).date(), names)
+    except Exception as e:
+        note("讀不到行事曆", e)
+        data["days"], data["days_error"] = [], True
+    codes = {p["code"] for p in data["positions"] if p["currency"] == "TWD"}
+    data["flags"] = flags.safe(codes, datetime.now(TAIPEI).date().isoformat())
+    try:
+        data["ledger"] = ledger.summary(data["net"], dict(data["history"]), load(ledger.TRADES, {}), load(ledger.DIVS, []), data["tw_date"])
+        info = datasources.get_stock_info()
+        industry = dict(zip(info["stock_id"], info["industry_category"].fillna(""))) if not info.empty else {}
+        data["exposure"] = exposure.look_through(data["positions"], data["etf"], industry)
+    except Exception as e:
+        note("報酬或比重算不出來", e)
+        data["extra_error"] = True
     data["fetched"] = datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M")
     return data

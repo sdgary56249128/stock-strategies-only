@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+from .oplog import note
+
 TAIPEI = timezone(timedelta(hours=8))
 
 
@@ -39,6 +41,8 @@ def fetch(positions: list[dict]) -> dict[str, dict]:
     """{代號: 最新價}；positions 用網頁資料裡的持股（要有 symbol、price、date）"""
     want = {p["symbol"]: p for p in positions if p["currency"] == "USD" and p.get("price") is not None}
 
+    failed = []
+
     def one(item):
         s, p = item
         try:
@@ -47,7 +51,12 @@ def fetch(positions: list[dict]) -> dict[str, dict]:
                              headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
             r.raise_for_status()
             return s, parse(r.json()["chart"]["result"][0], p["price"], p["date"])
-        except Exception:
+        except Exception as e:
+            note(f"美股即時價抓不到 {s}", e)
+            failed.append(s)
             return s, None
     with ThreadPoolExecutor(8) as ex:
-        return {s: v for s, v in ex.map(one, want.items()) if v}
+        out = {s: v for s, v in ex.map(one, want.items()) if v}
+    if want and len(failed) == len(want):
+        raise RuntimeError("美股即時價全部抓不到")      # 不能當成「沒有資料」
+    return out

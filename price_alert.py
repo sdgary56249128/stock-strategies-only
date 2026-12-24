@@ -1,4 +1,4 @@
-"""每天 17:00：檢查持股提醒價位與轉帳提醒，有碰到才發 Telegram（本 fork 自訂，不下單）
+"""每天 17:30：檢查持股提醒價位與轉帳提醒，有碰到才發 Telegram（本 fork 自訂，不下單）
 
 uv run python price_alert.py            # 檢查，有碰到才發
 uv run python price_alert.py --dry-run  # 只印出每條規則現況，不發送、不改狀態

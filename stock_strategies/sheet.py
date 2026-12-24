@@ -17,11 +17,25 @@ def get_gsheet():
     return gc.open_by_key(os.environ["GOOGLE_SHEET_ID"])
 
 
-def read_watchlist() -> list[dict]:
-    """從 Google Sheet Watchlist 分頁讀股票清單"""
+def clean_id(v) -> str:
+    """代號轉成文字；試算表把 0050、00878 存成數字 50、878 時補回前面的 00"""
+    s = str(v).strip().upper()
+    return "00" + s if s.isdigit() and len(s) <= 3 else s
+
+
+def market_of(code: str) -> str:
+    return "台股ETF" if code.startswith("00") else "台股個股" if code[:1].isdigit() else "美股"
+
+
+def read_watchlist(every: bool = False) -> list[dict]:
+    """從 Google Sheet Watchlist 分頁讀股票清單
+
+    fork 自訂：選股規則是針對台股個股做的，所以預設只回台股個股；every=True 連 ETF、美股一起回（網頁追蹤用）
+    """
     sh = get_gsheet()
     ws = sh.worksheet("Watchlist")
-    rows = ws.get_all_records()
+    rows = [{**r, "stock_id": clean_id(r.get("stock_id", ""))} for r in ws.get_all_records(numericise_ignore=["all"])]
+    rows = [r for r in rows if r["stock_id"] and (every or market_of(r["stock_id"]) == "台股個股")]
     enabled = [
         r for r in rows
         if str(r.get("enabled", "")).upper() in ("TRUE", "1", "YES")

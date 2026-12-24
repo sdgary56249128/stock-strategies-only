@@ -26,6 +26,7 @@ def test_failure_leaves_blanks_and_keeps_878(monkeypatch):
     def boom(*a):
         raise RuntimeError
     monkeypatch.setattr(ei, "fetch_quotes", boom)
+    monkeypatch.setattr(db, "official", lambda d: {})                 # 連官方收盤也抓不到
     monkeypatch.setattr(ei, "fetch_etf", boom)
     monkeypatch.setattr(ei.etf_sitca, "holdings", lambda: None)
     f = {"fund": "0050", "name": "x", "holdings": [{"code": "2330"}], "count": 1}
@@ -62,3 +63,16 @@ def test_watch_uses_latest_signal_day():
     r = watch_view.build([{"stock_id": 50, "name": "a"}, {"stock_id": 2330, "name": "b"}], s, {"2330": {"price": 1.0, "day_pct": 0.0}}, {"2330"})
     assert r["rows"][0]["action"] == "BUY" and r["rows"][0]["price"] is None
     assert r["rows"][1]["action"] is None and r["rows"][1]["mine"]
+
+
+def test_etf_quotes_fall_back_to_official_close(monkeypatch):
+    def boom(*a):
+        raise TimeoutError
+    monkeypatch.setattr(ei, "fetch_quotes", boom)
+    monkeypatch.setattr(ei, "fetch_etf", boom)
+    monkeypatch.setattr(ei.etf_sitca, "holdings", lambda: None)
+    monkeypatch.setattr(db, "trading_day_before", lambda d: "2026-12-22" if d.day != 22 else "2026-12-21")
+    monkeypatch.setattr(db, "official", lambda d: {"1101": {"close": 110.0 if d == "2026-12-22" else 100.0}})
+    out = ei.add_info([{"fund": "0050", "holdings": [{"code": "1101", "name": "甲", "weight": 1.0}]}], [], ei.date(2026, 12, 23))
+    h = next(f for f in out if f["fund"] == "0050")["holdings"][0]
+    assert h["price"] == 110.0 and round(h["day_pct"], 4) == 0.1

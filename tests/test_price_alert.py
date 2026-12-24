@@ -95,4 +95,22 @@ def test_drop_unclosed_bar():
     rows = [("2026-12-21", 1.0), ("2026-12-22", 2.0)]
     now = datetime(2026, 12, 22, 10, tzinfo=timezone.utc)
     assert drop_unclosed(rows, now, now.timestamp() + 60) == rows[:1]
-    assert drop_unclosed(rows, now, now.timestamp() - 60) == rows
+    assert drop_unclosed(rows, now, now.timestamp() - 600) == rows
+
+
+def test_blank_last_bar_uses_official_close():
+    from datetime import timezone
+    from stock_strategies.price_alert import add_latest
+    meta = {"regularMarketPrice": 134.93, "regularMarketTime": datetime(2026, 12, 22, 16, tzinfo=timezone.utc).timestamp()}
+    assert add_latest({"2026-12-21": 141.44}, meta, timezone.utc)["2026-12-22"] == 134.93
+    assert add_latest({"2026-12-22": 1.0}, meta, timezone.utc) == {"2026-12-22": 1.0}
+
+
+def test_price_before_closing_auction_is_not_a_close():
+    from datetime import datetime, timedelta, timezone
+    tz = timezone(timedelta(hours=8))
+    end = datetime(2026, 12, 24, 13, 30, tzinfo=tz).timestamp()
+    rows = [("2026-12-23", 1135.0), ("2026-12-24", 1195.0)]
+    from stock_strategies.price_alert import drop_unclosed
+    assert drop_unclosed(rows, datetime(2026, 12, 24, 13, 34, tzinfo=tz), end) == rows[:1]
+    assert drop_unclosed(rows, datetime(2026, 12, 24, 13, 36, tzinfo=tz), end) == rows

@@ -1,6 +1,6 @@
 """微台指模擬交易通知（本 fork 自訂；紙上交易，不下單）
 
-週一到週五 14:30 收盤選股跑完後由 mac/run.zsh 接著執行；也可手動：uv run python index_trend_report.py
+週一到週五 15:30 收盤選股跑完後由 mac/run.zsh 接著執行；也可手動：uv run python index_trend_report.py
 - 抓加權指數（FinMind TAIEX，直接打 API 不經快取），等今天收盤資料出來
 - 計算 4 種趨勢策略的部位、停損線、模擬損益 → Telegram
 - 每天一列寫進 Google Sheet「IndexPaper」分頁

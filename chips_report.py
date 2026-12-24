@@ -1,6 +1,6 @@
 """盤後籌碼通知（本 fork 自訂）
 
-週一到週五 16:30 由 mac/run.zsh chips 執行；也可手動：uv run python chips_report.py
+週一到週五 17:00 由 mac/run.zsh chips 執行；也可手動：uv run python chips_report.py
 內容：外資台指期淨未平倉＋今日 BUY/WATCH 的三大法人買賣超。只顯示，不影響分數。
 FinMind 實測：期貨法人約 15:00、個股法人約 16:10～16:20 更新；還沒更新就每 5 分鐘等，最多 2 小時。
 """

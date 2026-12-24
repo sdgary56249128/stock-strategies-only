@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 import requests
 
 from . import etf_sitca
+from .oplog import note
 from .price_alert import fetch_closes
 
 NAMES = {"00981A": "主動統一台股增長", "0050": "元大台灣50", "00919": "群益台灣精選高息", "00878": "國泰永續高股息"}
@@ -16,7 +17,7 @@ TAIPEI = timezone(timedelta(hours=8))
 
 
 def quote(m: dict, now: datetime) -> dict | None:
-    """證交所報價 → 最近收盤；盤中只給昨收、不給漲跌"""
+    """證交所報價 → 最近收盤；盤中只有昨收，漲跌由 fetch_quotes 補"""
     if not m.get("prev"):
         return None
     closed = m["day"] < now.strftime("%Y-%m-%d") or now.strftime("%H:%M") >= "13:35"
@@ -27,7 +28,7 @@ def quote(m: dict, now: datetime) -> dict | None:
 
 def fetch_quotes(codes: list[str]) -> dict[str, dict]:
     """不知道上市或上櫃，所以兩種都問；查無的不會回傳"""
-    from .dashboard import fetch_mis
+    from .dashboard import fetch_mis, official, trading_day_before
     out, now = {}, datetime.now(TAIPEI)
     for i in range(0, len(codes), 40):
         part = codes[i:i + 40]
@@ -35,7 +36,29 @@ def fetch_quotes(codes: list[str]) -> dict[str, dict]:
             q = quote(m, now)
             if q:
                 out[c] = q
+    # 盤中只有昨收：漲跌用官方收盤算前一個交易日的，不留空
+    open_now = [c for c, q in out.items() if q["day_pct"] is None]
+    if open_now:
+        day = trading_day_before(now.date())
+        last, prev = official(day), official(trading_day_before(date.fromisoformat(day)))
+        for c in open_now:
+            if c in last and c in prev:
+                out[c] = {"price": last[c]["close"], "day_pct": last[c]["close"] / prev[c]["close"] - 1}
     return out
+
+
+def tw_quotes(codes: list[str]) -> dict[str, dict]:
+    """即時報價；證交所塞車抓不到時，改用前一個交易日的官方收盤"""
+    from .dashboard import official, retry, trading_day_before
+    got = retry(lambda: fetch_quotes(codes), {})
+    if len(got) < len(codes):
+        day = trading_day_before(datetime.now(TAIPEI).date())
+        before = trading_day_before(datetime.fromisoformat(day).date())
+        now, old = official(day), official(before)
+        for c in codes:
+            if c not in got and c in now:
+                got[c] = {"price": now[c]["close"], "day_pct": now[c]["close"] / old[c]["close"] - 1 if c in old else None}
+    return got
 
 
 def summarize(rows: list[tuple[str, float, float]], divs: list[tuple[str, float]], q: dict | None, today: date) -> dict:
@@ -77,15 +100,13 @@ def add_info(funds: list[dict], pos: list[dict], today: date) -> list[dict]:
         if f["fund"] == "00878" and (x := etf_sitca.holdings()):
             f |= {"date": x["date"], "count": len(x["holdings"]), "monthly": True,
                   "holdings": [{**h, "mine": h["code"] in held} for h in x["holdings"]]}
-    try:
-        quotes = fetch_quotes(sorted({h["code"] for f in out for h in f["holdings"]} | set(NAMES)))
-    except Exception:
-        quotes = {}
+    quotes = tw_quotes(sorted({h["code"] for f in out for h in f["holdings"]} | set(NAMES)))
 
     def one(f):
         try:
             return fetch_etf(f["fund"], quotes.get(f["fund"]), today)
-        except Exception:
+        except Exception as e:
+            note(f"ETF 資料抓不到 {f['fund']}", e)
             return None
     with ThreadPoolExecutor(4) as ex:
         infos = list(ex.map(one, out))
@@ -100,10 +121,10 @@ def add_info(funds: list[dict], pos: list[dict], today: date) -> list[dict]:
 
 def stock_detail(code: str) -> dict:
     """點開成分股時才抓：半年走勢、區間漲跌、跟月線季線的距離（未含息）"""
-    for suffix in (".TW", ".TWO"):
+    for suffix in (".TW", ".TWO") if code[0].isdigit() else ("",):
         try:
             cs = [c for _, c in fetch_closes(code + suffix)]
-        except Exception:
+        except Exception:                # 上市查不到就換上櫃；兩邊都沒有時下面會丟出錯誤
             continue
         if len(cs) >= 2:
             ma = lambda n: cs[-1] / (sum(cs[-n:]) / n) - 1 if len(cs) >= n else None

@@ -24,3 +24,12 @@ def make_price_df(n=120, start="2023-01-02", base=100.0):
         "close": close,
         "volume": [1000 + i for i in range(n)],
     })
+
+
+@pytest.fixture(autouse=True)
+def _no_private_ledger(tmp_path, monkeypatch):
+    """測試不能讀寫真的股利、交易和備份"""
+    from stock_strategies import asset_report, ledger
+    for n, f in (("DIR", ""), ("TRADES", "trades.json"), ("DIVS", "dividends.json"), ("BACKUP", "backup"), ("STATE", "ledger_state.json")):
+        monkeypatch.setattr(ledger, n, tmp_path / "private" / f)
+    monkeypatch.setattr(asset_report, "DIVS", tmp_path / "private" / "dividends.json")

@@ -10,7 +10,8 @@ import re
 from datetime import date, timedelta
 
 from .dashboard import INDEX, movers
-from .price_alert import DIR
+from .ledger import DIVS, between
+from .price_alert import DIR, load
 
 REPORT_FILE = DIR / "report.json"
 
@@ -48,14 +49,16 @@ def has_new_close(last: dict | None, data: dict) -> bool:
     return not last or (data["tw_date"] or "") > (last["tw_date"] or "") or (data["us_date"] or "") > (last["us_date"] or "")
 
 
-def format_report(kind: str, holdings: dict, closes: dict, data: dict, last: dict, today: date) -> str:
+def format_report(kind: str, holdings: dict, closes: dict, data: dict, last: dict, today: date, divs: list | None = None) -> str:
     weekly, monthly = kind == "weekly", kind == "monthly"
     title = {"daily": "每日", "weekly": "每週", "monthly": "每月"}[kind]
     span = {"daily": "今日", "weekly": "本週", "monthly": f"{(today.replace(day=1) - timedelta(days=1)).month} 月"}[kind]
     md = lambda s: s[5:].replace("-", "/") if s else "—"
     clean = lambda s: re.sub(r"[*_`\[\]]", "", s)
     flow = holdings.get("flow", 0) - last["flow"]
-    market = data["net"] - last["net"] - flow
+    divs = load(DIVS, []) if divs is None else divs
+    div = between(divs, last["tw_date"] or "", data["tw_date"] or "", False) + between(divs, last["us_date"] or "", data["us_date"] or "", True)
+    market = data["net"] - last["net"] - flow + div          # 除息後股價會少一截，把股利加回來才是真的漲跌
     mv = movers(holdings, closes, data["fx"], last["tw_date"], last["us_date"])
     part = lambda usd: sum(m["change"] for m in mv if (m["currency"] == "USD") == usd)
     idx = closes.get(INDEX)
@@ -66,6 +69,8 @@ def format_report(kind: str, holdings: dict, closes: dict, data: dict, last: dic
              f"{span}漲跌 {signed(market)}（{market / last['net']:+.2%}）"]
     if abs(flow) >= 1:
         lines.append(f"{'新投入' if flow > 0 else '賣出取回'} {wan(abs(flow))}（不算漲跌）")
+    if div >= 1:
+        lines.append(f"含除息股利 {div:,.0f} 元（之後才會入帳）")
     lines += ["", f"台股 {signed(part(False)) if tw_new else '休市'}" + (f"｜加權 {idx[-1][1]:,.0f}（{idx[-1][1] / base - 1:+.1%}）" if base and tw_new else ""),
               f"美股 {signed(part(True)) if us_new else '沒有新收盤'}"]
     n = 3 if kind == "daily" else 5

@@ -2,7 +2,7 @@
 
 - **來源**：動能效果（Jegadeesh & Titman 1993 等）；Claude 推薦，2026-11-17
 - **類型**：動能
-- **狀態**：待回測
+- **狀態**：參考（證據不足，2026-12-24），見 [monthly-rotation](monthly-rotation.md)
 - **資料**：TaiwanStockPrice；原作者已有 `stock_strategies/factors/momentum.py`
 
 ## 規則
@@ -22,8 +22,8 @@
 
 ## 回測結果
 
-（尚未執行）
+見 [monthly-rotation](monthly-rotation.md)
 
 ## 結論
 
-（待回測）
+用當時的股票池重測後優勢幾乎消失，只紙上追蹤

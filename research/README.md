@@ -27,6 +27,10 @@
 
 可用 `--start`、`--end` 和 `--split` 指定日期，並用 `--position-size`、`--max-positions`、`--max-exposure`、`--max-per-category` 調整投組限制。省略 Signals 時用技術分及大盤濾鏡重建近似訊號。紙上成交、費用、淨值計算及實驗結果見 [資金控管研究](strategies/position-sizing.md#離線回測結果)。
 
+## 股票池偏差（2026-12-24）
+
+用現在的成分股往回測會大幅偏高：每月換股同樣的規則，換成當時的股票池後年化少 8～25 個百分點。表中 2026-12-24 以前的選股研究（出場規則、月營收、法人買超、風險控管）都用現在的 153 檔，**報酬的絕對數字偏高，只能看相對差異**，還沒有用當時的股票池重測。試過的規則記在 `trials.csv`。
+
 ## 策略總表
 
 | ID | 名稱 | 來源 | 類型 | 狀態 | 結論 |
@@ -38,7 +42,7 @@
 | [trust-buying-streak](strategies/trust-buying-streak.md) | 投信連續買超 | 台股常見 | 籌碼 | 無效 | 2021 年後效果消失 |
 | [dealer-buying](strategies/dealer-buying.md) | 自營商買超、三大法人同買 | 使用者提議 | 籌碼 | 無效／參考 | 自營商買超近年是反指標；三大法人連 3 天同買方向好但樣本少 |
 | [big-holder](strategies/big-holder.md) | 大戶動向（券商分點、集保大戶） | 使用者提議 | 籌碼 | 累積資料中 | 2026-12-11 起每週存集保大戶持股，約 2027-06 回測；分點需付費 |
-| [relative-strength](strategies/relative-strength.md) | 相對強度排名 | 動能效果 | 動能 | 待回測 | — |
+| [relative-strength](strategies/relative-strength.md) | 相對強度排名 | 動能效果 | 動能 | 參考（證據不足） | 併入 monthly-rotation；用當時的股票池重測後優勢幾乎消失 |
 | [high-52w-breakout](strategies/high-52w-breakout.md) | 52 週新高突破 | George & Hwang | 順勢／突破 | 待回測 | — |
 | [pullback-rsi](strategies/pullback-rsi.md) | 多頭拉回買進（RSI2） | Larry Connors | 均值回歸 | 待回測 | — |
 | [margin-retreat](strategies/margin-retreat.md) | 融資減少、股價上漲 | 台股常見 | 籌碼 | 待回測 | — |
@@ -48,6 +52,8 @@
 | [seasonality](strategies/seasonality.md) | 季節性（作帳、元月、除息） | 日曆效應 | 時間 | 待回測 | — |
 | [market-timing-plus](strategies/market-timing-plus.md) | 大盤擇時加強版 | 現行濾鏡延伸 | 濾鏡 | 部分完成 | 緩衝帶／連日確認／季線都沒有穩定勝過現行月線，維持現行 |
 | [position-sizing](strategies/position-sizing.md) | 資金控管 | 風險管理 | 風險管理 | 參考 | 已有離線投組初測，待用正式 BUY 驗證 |
+| [risk-controls](strategies/risk-controls.md) | 同族群上限、高波動模式、均線減碼 | 使用者提議 | 風險管理 | 無效／參考 | 兩條選股限制都沒有穩定改善；跌破季線減半可降低回撤，但報酬較少 |
+| [monthly-rotation](strategies/monthly-rotation.md) | 每月換股：強勢股、營收創高 | 動能與營收研究 | 動能 | 參考（證據不足） | 用當時的股票池重測後，1 年贏大盤只有 44～59%，回撤更深；繼續紙上追蹤，不採用 |
 | [market-prediction-v1](strategies/market-prediction-v1.md) | 大盤方向預測模型 v1 | 使用者提議 | 機器學習 | 無效 | 跳空可預測（AUC 0.85）但無法交易；盤中與 5 日無優勢 |
 | [index-trend-futures](strategies/index-trend-futures.md) | 大盤趨勢跟隨（微台指） | 使用者提議 | 大盤擇時 | 有效（初步） | 站上季線做多：26 年回撤 -66%→-23%，年化 5.8%→9.3% |
 | [dca-leveraged](strategies/dca-leveraged.md) | 定期定額扣正2 | 使用者提議 | 資產配置 | 參考 | 模擬多半勝過 1 倍，但最大回撤 -53%～-90%；最多放一小部分 |

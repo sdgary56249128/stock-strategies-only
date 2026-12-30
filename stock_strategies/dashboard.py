@@ -15,6 +15,7 @@
 import calendar
 import json
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
@@ -95,9 +96,13 @@ def official(day: str) -> dict[str, dict]:
     return _official[day]
 
 
-def retry(fn, default, times: int = 3):
-    error = None
-    for _ in range(times):
+RETRY_WAITS = (5, 20)          # 連續快速重試通常一起失敗，所以隔開
+
+
+def retry(fn, default):
+    error, times = None, len(RETRY_WAITS) + 1
+    for wait in (0, *RETRY_WAITS):
+        time.sleep(wait)
         try:
             return fn()
         except Exception as e:
@@ -134,7 +139,14 @@ def fetch_prices(symbols: list[str]) -> tuple[dict[str, list], list[str]]:
     idx = retry(lambda: index_rows(now.date()), [])
     if INDEX in closes and idx:
         closes[INDEX] = sorted({**dict(closes[INDEX]), **dict(idx)}.items())
-    mis = retry(lambda: fetch_mis(tw), {})
+    before = trading_day_before(now.date())
+    if not after:       # 盤中不顯示即時價，只需要前一個收盤：先用官方收盤表，齊了就不必查常逾時的即時報價
+        table = official(before)
+        for s in tw:
+            if s != INDEX and (q := table.get(s.split(".")[0])):
+                closes[s] = sorted({**dict(closes[s]), before: q["close"]}.items())
+    need = after or any(before not in dict(closes[s]) for s in tw)
+    mis = retry(lambda: fetch_mis(tw), {}) if need else {}
     days, done = [d for d, _ in idx], set()
     for s in tw:
         m = mis.get("t00" if s == INDEX else s.split(".")[0])

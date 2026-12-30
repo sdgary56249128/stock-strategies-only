@@ -40,7 +40,7 @@ def data(empty: bool) -> dict:
     out["etf"] = [] if empty else [{"fund": f, "name": f"測試 ETF {f}", "date": "2026-12-22", "count": 30, "active": f == "00981A", "changes": None,
         "own": None, "info": {"price": 25.5, "day_pct": -.012, "spark": [1, 3, 2, 5, 4], "returns": [["近 1 個月", -.03], ["近 3 個月", .05], ["近 6 個月", .1], ["今年", .2]],
                               "yield": .06, "div_last": ["2026-10-20", .5]},
-        "holdings": [{"code": str(1101 + i), "name": n, "weight": 10 - i / 4, "mine": i == 0, "price": 100 + i, "day_pct": (i % 5 - 2) / 100} for i, n in enumerate(names)]}
+        "holdings": [{"code": str(1101 + i), "name": n, "weight": 10 - i / 4, "mine": i == 0, "price": 100 + i, "date": "2026-12-23", "day_pct": (i % 5 - 2) / 100} for i, n in enumerate(names)]}
         for f in ("0050", "00981A")]
     out["days"] = [] if empty else [{"date": (TODAY + timedelta(days=i * 3)).isoformat(), "end": None, "kind": k, "title": f"{k}測試日", "note": "說明文字", "est": i % 2 == 0}
                                     for i, k in enumerate(["結算", "調整", "休市", "美國", "持股"] * 2)]
@@ -56,7 +56,7 @@ def data(empty: bool) -> dict:
 def watch(empty: bool) -> dict:
     return {"date": "2026-12-23", "rows": [] if empty else [
         {"code": str(1101 + i), "symbol": f"{1101 + i}.TW", "name": f"追蹤股票{i}", "category": ["半導體", "光通訊"][i % 2], "market": "台股個股", "currency": "TWD", "mine": i == 0,
-         "price": 50 + i, "day_pct": (i % 7 - 3) / 100, "action": ["BUY", "WATCH", "SKIP"][i % 3], "score": 80 - i, "entry": None, "stop": None, "target": None,
+         "price": 50 + i, "date": "2026-12-22" if i == 3 else "2026-12-23", "day_pct": (i % 7 - 3) / 100, "action": ["BUY", "WATCH", "SKIP"][i % 3], "score": 80 - i, "entry": None, "stop": None, "target": None,
          "signals": "均線多頭", "note": "大盤跌破月線，自動降為 WATCH / 昨晚夜盤逆風 -0.9%，留意開盤承壓、成交量放大"} for i in range(40)]}
 
 
@@ -64,6 +64,23 @@ def news(empty: bool) -> dict:
     return {"ok": "2026-12-23 18:00", "state": "ok", "items": [] if empty else [
         {"date": "2026-12-23", "time": f"{17 - i // 6}:{i % 6}0", "code": str(1101 + i), "name": "甲", "mine": i % 2 == 0, "tag": "留意" if i % 5 == 0 else None,
          "subject": "公告本公司董事會決議辦理現金增資發行普通股相關事宜" * (1 + i % 2), "text": "內文 " * 60} for i in range(36)]}
+
+
+def deep_one(i: int, etf: bool = False) -> dict:
+    who = lambda k: {"day": k, "d5": k * 5, "d20": k * 211, "streak": 7 if k > 0 else -6, "run": k * 7}
+    return {"inst": {"date": "2026-12-22", "days": 20, "daily": [[d.isoformat(), (j * 7 + i) % 11 * 900 - 4500] for j, d in enumerate(DAYS[-20:])], "foreign": who(-1446 - i),
+                     "trust": who(643), "dealer": who(12), "total": {"day": -791, "d5": -29706, "d20": 162781}},
+            "margin": {"date": "2026-12-22", "balance": 8874, "d5": -436, "d5_pct": -.047, "short": 599, "ratio": .067},
+            "holders": {"date": "2026-12-18", "big400": 79.8, "big1000": 74.1, "holders": 1198890, "weeks": 4, "from": "2026-11-27", "week": -.04, "since": -1.2, "people": -387},
+            "value": None if etf else {"date": "2026-12-22", "per": None if i == 1 else 23.5, "pbr": 5.36, "yield": 2.2, "rank": None if i == 1 else .63},
+            "revenue": None if etf else {"month": "2026-11", "value": 22004825000, "yoy": .545, "yoy3": -.12, "high": True, "bars": [[f"{j}", 100 + j * 9] for j in range(12)]},
+            "failed": ["融資融券"] if i == 2 else [],
+            "notes": [] if etf else [{"text": "外資連賣 7 天，共 44,614 張", "warn": True}, {"text": "近 5 日股價跌 6.0%，融資卻增加 6.6%：有人借錢往下接，再跌容易有賣壓", "warn": True},
+                                     {"text": "11 月營收是近 12 個月最高", "warn": False}]}
+
+
+def deep(empty: bool) -> dict:
+    return {"items": {} if empty else {s.split(".")[0]: deep_one(i, s.startswith("00")) for i, (s, _) in enumerate(TW)}}
 
 
 def strategy(empty: bool) -> dict:
@@ -92,11 +109,11 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/") and mode == "fail":
             return self.reply(503, {"error": "測試用的失敗"})
         make = {"/api/data": lambda: data(empty) | {"refreshing": mode == "stale", "version": {"page": "new" if mode == "newpage" else "12/23 18:00:00", "stale": False}},
-                "/api/watch": lambda: watch(empty), "/api/news": lambda: news(empty), "/api/strategy": lambda: strategy(empty),
+                "/api/watch": lambda: watch(empty), "/api/news": lambda: news(empty), "/api/deep": lambda: deep(empty), "/api/strategy": lambda: strategy(empty),
                 "/api/live": lambda: {"AAAA": {"phase": "盤中", "price": 130, "base": 125, "pct": .04, "at": "12/23 23:00"},
                                       "BBB": {"phase": "盤中", "price": 430, "base": 432, "pct": -.005, "at": "12/23 23:00"}}}.get(path)
         if path.startswith("/api/stock/"):
-            make = lambda: {"spark": [1, 2, 1, 3, 4], "m1": .1, "m3": -.1, "ma20": .02, "ma60": -.03, "high": -.2}
+            make = lambda: {"spark": [1, 2, 1, 3, 4], "m1": .1, "m3": -.1, "ma20": .02, "ma60": -.03, "high": -.2} | ({"deep": deep_one(0)} if path[11:12].isdigit() else {})
         return self.reply(200, make()) if make else self.reply(404, {})
 
     def log_message(self, *args):

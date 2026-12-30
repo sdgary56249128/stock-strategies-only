@@ -66,4 +66,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from stock_strategies.cli import only
+    only(__doc__, "--dry-run")
     sys.exit(main())

@@ -173,6 +173,10 @@ def main():
         print(f"⚠️ ATR 追蹤失敗: {e}", file=sys.stderr)
 
     # 7. 發送 Telegram
+    # fork 自訂：Mac 上改由傍晚一則「今日整理」通知（mac/run.zsh 設 TG_DIGEST=1），這裡只存結果
+    if os.environ.get("TG_DIGEST") == "1":
+        print("✅ 完成（選股結果放在今日整理和 Folio）")
+        return
     print("發送 Telegram...")
     for msg in format_messages(results, watchlist, market=market, night_note=night_note):
         send_telegram(msg)
@@ -201,4 +205,6 @@ def _format_perf_message(stats: dict) -> str:
 
 
 if __name__ == "__main__":
+    from stock_strategies.cli import only
+    only(__doc__)
     main()

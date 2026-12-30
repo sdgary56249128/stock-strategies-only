@@ -132,4 +132,6 @@ def main():
 
 
 if __name__ == "__main__":
+    from stock_strategies.cli import only
+    only(__doc__)
     main()

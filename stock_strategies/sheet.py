@@ -1,8 +1,35 @@
 import os
 import json
+import time
 
 import gspread
+import requests
+from google.auth.exceptions import TransportError
 from google.oauth2.service_account import Credentials
+from gspread.http_client import HTTPClient
+
+from .oplog import note
+
+QUICK, PATIENT = (2,), (60, 180, 300)      # 網頁：很快就說失敗；排程（SHEET_PATIENT=1）：最多等 9 分鐘
+
+
+class RetryClient(HTTPClient):
+    """fork 自訂：Google 暫時停擺（5xx）或斷線時隔一段時間再試（2026-12-29 收盤選股因為 503 整個失敗）
+
+    只重試讀取和覆寫；「加一列」重試可能寫兩次，所以不重試。401、403、429 也不重試。
+    """
+
+    def request(self, method, *args, **kwargs):
+        waits = PATIENT if os.environ.get("SHEET_PATIENT") else QUICK
+        for wait in (*waits, None):
+            try:
+                return super().request(method, *args, **kwargs)
+            except (gspread.exceptions.APIError, requests.ConnectionError, requests.Timeout, TransportError) as e:
+                code = getattr(getattr(e, "response", None), "status_code", None)
+                if wait is None or method.lower() not in ("get", "put") or (code is not None and code < 500):
+                    raise
+                note(f"Google 試算表連不上，{wait} 秒後再試", e)
+                time.sleep(wait)
 
 
 def get_gsheet():
@@ -13,7 +40,7 @@ def get_gsheet():
         "https://www.googleapis.com/auth/drive",
     ]
     creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
-    gc = gspread.authorize(creds)
+    gc = gspread.authorize(creds, http_client=RetryClient)
     return gc.open_by_key(os.environ["GOOGLE_SHEET_ID"])
 
 

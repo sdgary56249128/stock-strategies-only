@@ -2,11 +2,12 @@
 # fork 自訂：Mac launchd 排程執行選股（GitHub 免費排程常延遲數小時）
 #   zsh mac/run.zsh premarket   # 08:00 夜盤盤前快報
 #   zsh mac/run.zsh daily       # 15:30 收盤選股
-#   zsh mac/run.zsh chips       # 17:00 盤後籌碼
+#   zsh mac/run.zsh insti       # 15:15 三大法人買賣金額
+#   zsh mac/run.zsh foreign     # 16:15 外資買超、賣超各前 50 名
+#   zsh mac/run.zsh chips       # 17:00 今日整理
 #   zsh mac/run.zsh tdcc        # 週六、日 12:00 集保大戶週報（同一週只發一次）
 #   zsh mac/run.zsh alert       # 每天 17:30 持股價位與轉帳提醒（有碰到才發）
 #   zsh mac/run.zsh etf         # 19:30、21:30 00981A／0050／00919 成分股變化（有變化才發）
-#   zsh mac/run.zsh asset       # 週一到週五 18:00 每日資產變化
 #   zsh mac/run.zsh assetweek   # 週六 09:00 每週資產變化
 #   zsh mac/run.zsh assetmonth  # 每月 1 日 09:10 每月資產變化
 # 失敗時推 Telegram；紀錄在 ~/Library/Logs/stock-<job>.log
@@ -18,16 +19,19 @@ ARGS=()
 case $JOB in
   premarket) SCRIPT=premarket.py; NAME="夜盤盤前快報" ;;
   daily)     SCRIPT=main.py;      NAME="收盤選股"; export WAIT_FOR_DATA=1 ;;
-  chips)     SCRIPT=chips_report.py; NAME="盤後籌碼" ;;
+  insti)     SCRIPT=flow_report.py; ARGS=(amount); NAME="三大法人買賣金額" ;;
+  foreign)   SCRIPT=flow_report.py; ARGS=(top50);  NAME="外資買賣超前 50 名" ;;
+  chips)     SCRIPT=chips_report.py; NAME="今日整理" ;;
   tdcc)      SCRIPT=tdcc_report.py;  NAME="集保大戶週報" ;;
   alert)     SCRIPT=price_alert.py;  NAME="持股提醒" ;;
   etf)       SCRIPT=etf_report.py;   NAME="ETF 成分股追蹤" ;;
-  asset)     SCRIPT=asset_report.py; ARGS=(daily);  NAME="每日資產" ;;
   assetweek) SCRIPT=asset_report.py; ARGS=(weekly); NAME="每週資產" ;;
   assetmonth) SCRIPT=asset_report.py; ARGS=(monthly); NAME="每月資產" ;;
-  *) echo "用法: zsh mac/run.zsh premarket|daily|chips|tdcc|alert|etf|asset|assetweek|assetmonth"; exit 2 ;;
+  *) echo "用法: zsh mac/run.zsh premarket|daily|insti|foreign|chips|tdcc|alert|etf|assetweek|assetmonth"; exit 2 ;;
 esac
 LOG=~/Library/Logs/stock-$JOB.log
+export TG_DIGEST=1         # 選股不逐族群發，改由 17:00 一則「今日整理」；盤前快報只寫 BUY 名單
+export SHEET_PATIENT=1     # Google 試算表暫時連不上時隔 1、3、5 分鐘再試
 cd "$REPO" || exit 1
 
 # wait up to 2 minutes for the network after wake from sleep

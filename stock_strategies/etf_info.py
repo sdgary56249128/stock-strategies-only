@@ -22,7 +22,7 @@ def quote(m: dict, now: datetime) -> dict | None:
         return None
     closed = m["day"] < now.strftime("%Y-%m-%d") or now.strftime("%H:%M") >= "13:35"
     if closed and m.get("last"):
-        return {"price": m["last"], "day_pct": m["last"] / m["prev"] - 1}
+        return {"price": m["last"], "day_pct": m["last"] / m["prev"] - 1, "date": m["day"]}
     return {"price": m["prev"], "day_pct": None}
 
 
@@ -43,21 +43,28 @@ def fetch_quotes(codes: list[str]) -> dict[str, dict]:
         last, prev = official(day), official(trading_day_before(date.fromisoformat(day)))
         for c in open_now:
             if c in last and c in prev:
-                out[c] = {"price": last[c]["close"], "day_pct": last[c]["close"] / prev[c]["close"] - 1}
+                out[c] = {"price": last[c]["close"], "day_pct": last[c]["close"] / prev[c]["close"] - 1, "date": day}
     return out
 
 
 def tw_quotes(codes: list[str]) -> dict[str, dict]:
-    """即時報價；證交所塞車抓不到時，改用前一個交易日的官方收盤"""
+    """最近收盤；date＝價格是哪一天的。盤中用前一個交易日的官方收盤，收盤後才查即時報價，抓不到再用官方收盤"""
     from .dashboard import official, retry, trading_day_before
-    got = retry(lambda: fetch_quotes(codes), {})
-    if len(got) < len(codes):
-        day = trading_day_before(datetime.now(TAIPEI).date())
-        before = trading_day_before(datetime.fromisoformat(day).date())
-        now, old = official(day), official(before)
+    now = datetime.now(TAIPEI)
+    after = now.strftime("%H:%M") >= "13:35"
+    got = dict(retry(lambda: fetch_quotes(codes), {})) if after else {}
+    day = trading_day_before(now.date() + timedelta(days=1 if after else 0))
+    for _ in range(2 if after else 1):          # 當天的收盤表下午才公布，還沒有就用前一天的
+        if len(got) >= len(codes):
+            break
+        before = trading_day_before(date.fromisoformat(day))
+        table, old = official(day), official(before)
         for c in codes:
-            if c not in got and c in now:
-                got[c] = {"price": now[c]["close"], "day_pct": now[c]["close"] / old[c]["close"] - 1 if c in old else None}
+            if c not in got and c in table:
+                got[c] = {"price": table[c]["close"], "day_pct": table[c]["close"] / old[c]["close"] - 1 if c in old else None, "date": day}
+        day = before
+    if not got and not after:
+        got = retry(lambda: fetch_quotes(codes), {})
     return got
 
 
@@ -71,7 +78,7 @@ def summarize(rows: list[tuple[str, float, float]], divs: list[tuple[str, float]
         return now_adj / past[-1] - 1 if past else None
     back = lambda n: (today - timedelta(days=n)).isoformat()
     year = [v for d, v in divs if d > back(365)]
-    return {"price": price, "day_pct": q["day_pct"] if q else None,      # Yahoo 常缺一天，不拿來算當日漲跌
+    return {"price": price, "date": q.get("date") if q else rows[-1][0], "day_pct": q["day_pct"] if q else None,      # Yahoo 常缺一天，不拿來算當日漲跌
             "returns": [["1 個月", ret(back(30))], ["3 個月", ret(back(91))],
                         ["今年", ret(f"{today.year - 1}-12-31")], ["1 年", ret(back(365))]],
             "div_last": list(divs[-1]) if divs else None, "div_count": len(year),
@@ -123,12 +130,13 @@ def stock_detail(code: str) -> dict:
     """點開成分股時才抓：半年走勢、區間漲跌、跟月線季線的距離（未含息）"""
     for suffix in (".TW", ".TWO") if code[0].isdigit() else ("",):
         try:
-            cs = [c for _, c in fetch_closes(code + suffix)]
+            rows = fetch_closes(code + suffix)
+            cs = [c for _, c in rows]
         except Exception:                # 上市查不到就換上櫃；兩邊都沒有時下面會丟出錯誤
             continue
         if len(cs) >= 2:
             ma = lambda n: cs[-1] / (sum(cs[-n:]) / n) - 1 if len(cs) >= n else None
             ret = lambda n: cs[-1] / cs[-n - 1] - 1 if len(cs) > n else None
-            return {"spark": cs[-60:], "m1": ret(21), "m3": ret(63), "ma20": ma(20), "ma60": ma(60),
+            return {"spark": cs[-60:], "date": rows[-1][0], "m1": ret(21), "m3": ret(63), "ma20": ma(20), "ma60": ma(60),
                     "high": cs[-1] / max(cs) - 1}
     raise RuntimeError("抓不到走勢")

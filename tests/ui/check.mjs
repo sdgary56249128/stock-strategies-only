@@ -53,6 +53,26 @@ try{
     for(const tab of TABS){await show(tab);await ev(`document.querySelectorAll("#app details").forEach((e,i)=>{if(i<2)e.open=true})`);await quiet();const o=await ev(OVERLAP),x=await ev("document.documentElement.scrollWidth-document.documentElement.clientWidth");check(!o.length&&x<=0,`${w} 字體放大三成 ${tab} 不打架、不超出`,o.join(" | ")+` 多 ${x}px`)}}
   for(const w of [360,1440])for(const n of [0,1,2,3]){await size(w);await open();await ev(`(D.history=D.history.slice(0,${n}),S.mode="history",render())`);const o=await ev(OVERLAP);check(!o.length&&await ev('$("#chart").innerText.trim().length>0||!!$("#chart svg")'),`${w} 實際紀錄 ${n} 天：有畫面、日期不重疊`,o.join(" | "))}
 
+  // 1c. 價格要寫是哪一天的；定期定額提醒只在總覽、持股；寬螢幕持股右邊不留一大塊空白
+  await size(393);await theme("dark");await open();
+  await show("watch");check(await ev(`/台股價格 12\\/23 收盤，1 檔較舊/.test($("#app").innerText)`),"追蹤清單寫出價格日期");
+  await show("etf");check(await ev(`/台股價格 12\\/23 收盤/.test($("#app").innerText)&&!document.querySelector("#app .name .pill.hot")`),"成分股寫出價格日期，持有不用警示色");
+  await ev("D.dca_pending=2");
+  for(const t of TABS){await show(t);check(await ev(`/定期定額扣款還沒/.test($("#app").innerText)`)===["home","hold"].includes(t),`${t} 定期定額提醒只在總覽、持股`)}
+  await size(1440);await open();await show("hold");check(await ev(`(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),h=r(".c-hold"),c=[...document.querySelectorAll(".rail .card")].map(e=>e.getBoundingClientRect());return c.length>=4&&c.every(x=>x.left>=h.right)&&Math.abs(c[0].top-h.top)<2})()`),"1440 持股：比重、報酬、壓力測試排在表格右邊");
+
+  // 1d. 籌碼和基本面：列表看得到連買連賣、點開有四塊、失敗要說出來；電腦版點名稱展開
+  await size(393);await open();await show("hold");await until(()=>ev("!!H"),"籌碼");await quiet();
+  check(await ev(`/外資連賣 6 天/.test(document.querySelector('.mlist details[data-key*="1101"] summary').innerText)`),"持股列表直接看得到連續買賣超");
+  await ev(`document.querySelector('.mlist details[data-key*="1101"]').open=true`);await quiet();
+  check(await ev(`["重點","三大法人","融資融券","大戶持股","基本面"].every(t=>document.querySelector('.mlist details[open]').innerText.includes(t))`),"點開持股有籌碼和基本面");
+  check(await ev(`/融資融券抓不到/.test(document.querySelector('.mlist details[data-key*="3303"]').textContent)`),"少一項時寫出抓不到哪一項");await shot("deep-393");
+  await show("watch");await ev(`document.querySelector('.wgrid details').open=true`);await until(()=>ev(`/三大法人/.test(document.querySelector('.wgrid details').innerText)`),"追蹤清單籌碼");await quiet();check(!(await ev(OVERLAP)).length,"追蹤清單展開不打架");await shot("deep-watch");
+  await size(1440);await open();await show("hold");await until(()=>ev(`!!document.querySelector("[data-x]")`),"電腦版籌碼");
+  await ev(`document.querySelector("[data-x]").click()`);await quiet();check(await ev(`!!document.querySelector(".xrow .deep")&&document.querySelector("[data-x]").getAttribute("aria-expanded")==="true"`),"電腦版點名稱展開");
+  {const m=await ev(measure),o=await ev(OVERLAP);check(m.scroll<=0&&!m.out.length&&!m.low.length&&!o.length,"電腦版展開後不超出、看得清楚",[...m.out,...m.low,...o].join(" | "))}await shot("deep-1440");
+  await ev(`document.querySelector("[data-x]").click()`);check(await ev(`!document.querySelector(".xrow")`),"再點一次收起");
+
   // 2. 失敗：說出來、可以重試、重試後恢復；不能顯示成沒有資料
   await size(393);await theme("dark");await mode("fail");await open();
   check(await ev(`!!document.querySelector('[data-retry="data"]')&&/連不上/.test($("#app").innerText)`),"第一次就連不上：有原因和重試");await shot("fail-first");
@@ -96,7 +116,7 @@ try{
   check(await ev(`(go("home"),$("#app").style.getPropertyValue("--from")==="-28px")`),"往左換分頁：內容從左邊滑入");await quiet();
   const bubble=async()=>ev(`(()=>{const a=$(".bubble").getBoundingClientRect(),b=$("#nav [aria-current]").getBoundingClientRect();return Math.max(Math.abs(a.left-b.left),Math.abs(a.top-b.top),Math.abs(a.width-b.width))})()`);
   for(const w of [360,1024,1440,2200]){await size(w);await wait(200);/* 改視窗大小有 100ms 的延遲 */await quiet();check(await bubble()<1.5,`${w} 分頁底色對齊選中的分頁`,`差 ${await bubble()}px`)}
-  await size(393);await open();await show("hold");check(await ev(`(document.querySelector('.mlist [data-sort="pnl"]').click(),${running}.filter(a=>a.effect.target?.matches?.("details")).length>=2)`),"排序後列會滑到新位置");
+  await size(393);await open();await show("hold");await until(()=>ev("!!H"),"籌碼");await quiet();await ev(`document.querySelector(".mlist").scrollIntoView()`);check(await ev(`(document.querySelector('.mlist [data-sort="pnl"]').click(),${running}.filter(a=>a.effect.target?.matches?.("details")).length>=2)`),"排序後列會滑到新位置");
   check(await ev(`document.getAnimations().filter(a=>a.effect.target?.matches?.("details")&&a.effect.getKeyframes().some(k=>/translateY/.test(k.transform))).every(a=>!/rgba\\(0, 0, 0, 0\\)/.test(getComputedStyle(a.effect.target).backgroundColor))`),"移動中的列有底色，交錯時文字不會疊在一起");
   check((await ev(props)).every(x=>["transform","opacity","color","background-color","backgroundColor","visibility"].includes(x)),"排序和換頁只動位移、透明度、顏色",(await ev(props)).join(","));await quiet();
   const tall=`document.querySelector("#app .mlist details").offsetHeight`,h0=await ev(tall);await ev(`document.querySelector("#app .mlist details").open=true`);const mid=await ev(`new Promise(r=>setTimeout(()=>r(${tall}),90))`);await quiet();const h1=await ev(tall);
@@ -122,7 +142,7 @@ try{
 
   // 6. 新版本、減少動態效果
   await mode("newpage");await open();check(await ev(`!!document.querySelector("[data-reload]")`),"網頁有新版本時會提示");await mode("ok");
-  await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});await open();await ev(`(go("hold"),document.querySelector("#app .mlist details").open=true,document.querySelector('.mlist [data-sort="pnl"]').click())`);const still0=await ev(`document.querySelector("#app .mlist details[open]").offsetHeight`);await quiet();check(still0===await ev(`document.querySelector("#app .mlist details[open]").offsetHeight`)&&await ev("document.getAnimations().length")===0,"減少動態效果時沒有動畫");
+  await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});await open();await until(()=>ev("!!H"),"籌碼");await ev(`(go("hold"),document.querySelector("#app .mlist details").open=true,document.querySelector('.mlist [data-sort="pnl"]').click())`);const still0=await ev(`document.querySelector("#app .mlist details[open]").offsetHeight`);await quiet();check(still0===await ev(`document.querySelector("#app .mlist details[open]").offsetHeight`)&&await ev("document.getAnimations().length")===0,"減少動態效果時沒有動畫");
   check(!errors.length,"沒有程式錯誤",[...new Set(errors)].slice(0,3).join(" | "));
 }catch(e){check(false,"檢查中斷",e.message)}
 finally{const gone=new Promise(r=>chrome.on("exit",r));chrome.kill();server.kill();await Promise.race([gone,wait(3000)]);try{rmSync(profile,{recursive:true,force:true})}catch(e){console.log("暫存資料夾沒刪掉："+e.code)}}

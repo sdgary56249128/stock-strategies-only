@@ -64,7 +64,14 @@ def main():
 
     # 3. 發送 Telegram 盤前快報
     print("發送 Telegram 盤前快報...")
-    text = format_premarket(night, signals)
+    digest = os.environ.get("TG_DIGEST") == "1"       # fork 自訂：Mac 上不逐檔列，只寫 BUY 名單
+    text = format_premarket(night, [] if digest else signals)
+    if digest:
+        days = [str(s["date"]) for s in signals]
+        names = [s["name"].replace("*", "").replace("_", "") for s in signals if days and str(s["date"]) == max(days) and str(s["action"]).upper() == "BUY"]
+        old = "📋 昨日無 BUY/WATCH 訊號（或尚未跑過選股）"
+        assert old in text
+        text = text.replace(old, f"📋 上次選股 BUY {len(names)} 檔" + ("：" + "、".join(names) if names else "") if signals else "📋 讀不到選股結果")
     # fork 自訂：外資台指期淨未平倉＋昨日 BUY/WATCH 的法人買賣超（只顯示）
     from stock_strategies.chips_view import add_premarket_chips
     text = add_premarket_chips(text)
@@ -86,4 +93,6 @@ def main():
 
 
 if __name__ == "__main__":
+    from stock_strategies.cli import only
+    only(__doc__)
     main()

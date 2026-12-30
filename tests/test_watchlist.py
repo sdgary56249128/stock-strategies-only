@@ -24,6 +24,7 @@ def test_watch_page_shows_etf_and_us(monkeypatch):
     monkeypatch.setattr(sheet, "get_gsheet", FakeSheet)
     monkeypatch.setattr(watch_view, "read_latest_signals", lambda limit: [{"date": "2026-12-22", "stock_id": 2330, "action": "BUY"}])
     monkeypatch.setattr(etf_info, "fetch_quotes", lambda codes: {c: {"price": 1.0, "day_pct": 0.0} for c in codes})
+    monkeypatch.setattr(dashboard, "official", lambda d: {})
     monkeypatch.setattr(watch_view, "fetch_closes", lambda s: [("2026-12-21", 100.0), ("2026-12-22", 110.0)])
     monkeypatch.setattr(watch_view, "load", lambda *a: {"positions": [{"symbol": "TSLA"}]})
     rows = {r["code"]: r for r in watch_view.collect()["rows"]}

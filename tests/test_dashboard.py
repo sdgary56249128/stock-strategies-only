@@ -97,7 +97,7 @@ def test_intraday_quote_uses_last_official_change(monkeypatch):
     monkeypatch.setattr(db, "fetch_mis", lambda s: {"1101": {"day": "9999-12-31", "prev": 50.0, "last": None}})
     monkeypatch.setattr(db, "trading_day_before", lambda d: "2026-12-23" if d.isoformat() != "2026-12-23" else "2026-12-22")
     monkeypatch.setattr(db, "official", lambda d: {"1101": {"close": {"2026-12-23": 50.0, "2026-12-22": 40.0}[d]}})
-    assert etf_info.fetch_quotes(["1101"])["1101"] == {"price": 50.0, "day_pct": 0.25}
+    assert etf_info.fetch_quotes(["1101"])["1101"] == {"price": 50.0, "day_pct": 0.25, "date": "2026-12-23"}
 
 
 def test_manifest_icons_exist_with_declared_size():

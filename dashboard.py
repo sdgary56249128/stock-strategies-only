@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
-from stock_strategies import announcements, ledger, rotation, us_live, watch_view  # noqa: E402
+from stock_strategies import announcements, deep, ledger, rotation, us_live, watch_view  # noqa: E402
 from stock_strategies.dashboard import HOLDINGS_FILE, collect  # noqa: E402
 from stock_strategies.etf_info import stock_detail  # noqa: E402
 from stock_strategies.oplog import note  # noqa: E402
@@ -118,7 +118,8 @@ class Cached:
 
 page_data = Cached(lambda: collect(), 300, "資料", HOLDINGS_FILE.with_name("page_data.json"))
 watch_data = Cached(lambda: watch_view.collect(), 600, "追蹤清單", HOLDINGS_FILE.with_name("page_watch.json"))
-get_data, get_watch = page_data.get, watch_data.get
+deep_data = Cached(lambda: deep.collect(get_data()["positions"]), 1800, "籌碼和基本面", HOLDINGS_FILE.with_name("page_deep.json"))
+get_data, get_watch, get_deep = page_data.get, watch_data.get, deep_data.get
 
 
 _details: dict[str, tuple[float, dict]] = {}
@@ -128,7 +129,12 @@ def get_detail(code: str) -> dict:
     hit = _details.get(code)
     if hit and time.time() - hit[0] < 1800:
         return hit[1]
-    _details[code] = (time.time(), stock_detail(code))
+    d = stock_detail(code)
+    if code[0].isdigit():
+        d["deep"] = deep.view(code, d["spark"], d["date"])
+        if d["deep"]["failed"]:
+            return d                          # 有抓不到的就不記住，下次點開再試
+    _details[code] = (time.time(), d)
     return _details[code][1]
 
 
@@ -213,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(lambda: announcements.view(*my_codes(), datetime.now(ZoneInfo("Asia/Taipei")).date().isoformat()), "讀不到公告")
         if path == "/api/strategy":
             return self.answer(lambda: rotation.view(my_codes()[0]), "讀不到策略追蹤")
+        if path == "/api/deep":
+            return self.answer(lambda: get_deep("force=1" in query), "抓不到籌碼和基本面")
         if path == "/api/watch":
             return self.answer(get_watch, "讀不到追蹤清單")
         if m := re.fullmatch(r"/api/stock/([0-9]{4,6}[A-Z]?|[A-Z][A-Z0-9.-]{0,9})", path):

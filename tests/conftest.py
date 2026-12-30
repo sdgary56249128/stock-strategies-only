@@ -27,6 +27,13 @@ def make_price_df(n=120, start="2023-01-02", base=100.0):
 
 
 @pytest.fixture(autouse=True)
+def _no_waiting(monkeypatch):
+    """重試的間隔在測試裡不真的等"""
+    from stock_strategies import dashboard
+    monkeypatch.setattr(dashboard, "RETRY_WAITS", (0, 0))
+
+
+@pytest.fixture(autouse=True)
 def _no_private_ledger(tmp_path, monkeypatch):
     """測試不能讀寫真的股利、交易和備份"""
     from stock_strategies import asset_report, ledger

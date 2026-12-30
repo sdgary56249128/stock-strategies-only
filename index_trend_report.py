@@ -72,10 +72,14 @@ def main():
     else:
         print("⚠️ 等不到今日收盤，用最新資料", file=sys.stderr)
     snap = snapshot(c)
-    send_telegram(format_message(c, snap))
+    changed = any(s["pos"] != s["prev"] for s in snap.values())
+    if changed:                 # 部位有變才通知（2026-12-30 使用者：通知太多）
+        send_telegram(format_message(c, snap))
     write_sheet(c, snap)
-    print("✅ 微台指模擬已發送：" + "、".join(f"{n} {s['pos']:g}" for n, s in snap.items()))
+    print(f"✅ 微台指模擬{'已發送' if changed else '沒有變動，不通知'}：" + "、".join(f"{n} {s['pos']:g}" for n, s in snap.items()))
 
 
 if __name__ == "__main__":
+    from stock_strategies.cli import only
+    only(__doc__)
     main()
